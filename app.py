@@ -203,6 +203,73 @@ def all_vocab_student_ids() -> list:
     return store.ids("vocab", VOCAB_DIR)
 
 
+# ---------- 학생별 '작은 요약' (2026-11-30, 오늘 밀린 학습 계산 메모리) ----------
+# 「오늘 밀린 학습」(due-today)·「오늘 한 학생」(practiced-today)·랭킹 점수(points)는 부를 때마다
+# 전교생 제출·익힘 파일을 통째로 펼쳤다. due-today 는 그걸 학생 수만큼 손에 쥔 채 계산해서,
+# 키오스크·관리자·알림 크론이 겹치면(실측 3개 동시) 메모리가 160→240MB 로 뛰었다.
+# 셋이 실제로 보는 건 과제마다 상태·제출/완료 날짜·평균 점수, 익힘 단계·날짜·최고점뿐이다.
+# 그것만 뽑아 두고, 파일이 바뀐 학생(수정 시각·크기)만 다시 읽는다. 녹음 take 같은 큰 내용은 안 남긴다.
+_SUMMARY = {}                      # (kind, sid) -> (파일 열쇠, 요약)
+_SUMMARY_LOCK = threading.Lock()
+
+
+def _day_part(ts) -> str:
+    return str(ts or "").split(" ")[0]
+
+
+def _file_key(path: Path):
+    try:
+        st = path.stat()
+        return (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+
+
+def _cached_summary(kind: str, sid: str, path: Path, loader, build):
+    k = (kind, sid)
+    fk = _file_key(path) if store.MODE != "d1" else None      # d1 이 원본이면 파일 시각을 믿을 수 없다
+    if fk is not None:
+        with _SUMMARY_LOCK:
+            got = _SUMMARY.get(k)
+        if got and got[0] == fk:
+            return got[1]
+    try:
+        summ = build(loader(sid) or {})
+    except Exception:
+        summ = {}
+    if fk is not None:
+        with _SUMMARY_LOCK:
+            _SUMMARY[k] = (fk, summ)
+    return summ
+
+
+def subs_summary(sid: str) -> dict:
+    """{과제id: (status, 제출일 'M/D', 완료일 'M/D', 평균점수 또는 None)}"""
+    def build(subs):
+        return {aid: ((s or {}).get("status"), _day_part((s or {}).get("submittedAt")),
+                      _day_part((s or {}).get("completedAt")), _avg_score_from_sub(s))
+                for aid, s in subs.items()}
+    return _cached_summary("subs", _safe_id(sid), _sub_path(sid), load_student_subs, build)
+
+
+def vocab_summary(sid: str) -> dict:
+    """{과제id: (끝낸 단계 frozenset, 단계별 마지막 날 'M/D' frozenset, 최고점 또는 None)}"""
+    def build(vocab):
+        out = {}
+        for aid, rec in vocab.items():
+            by = (rec or {}).get("byMode") or {}
+            best = None
+            for bm in by.values():
+                b = (bm or {}).get("best")
+                if isinstance(b, (int, float)):
+                    best = b if best is None else max(best, b)
+            out[aid] = (frozenset(s for s, v in by.items() if v),
+                        frozenset(_day_part(((bm or {}).get("last") or {}).get("at")) for bm in by.values()),
+                        best)
+        return out
+    return _cached_summary("vocab", _safe_id(sid), _vocab_path(sid), load_vocab, build)
+
+
 # ---------- 권말 진급 시험 저장소 (학생별 파일, exam assignment_id별 최고 기록) ----------
 EXAM_DIR = DATA_DIR / "exam"
 EXAM_DIR.mkdir(parents=True, exist_ok=True)
@@ -3367,16 +3434,11 @@ def _treetalk_done_ids_today() -> set:
     # (2) 오늘 익힘한 학생(문장 안 하는 학생의 완료 판정용)
     studied = set()
     for sid in all_vocab_student_ids():
-        try:
-            vocab = load_vocab(sid) or {}
-        except Exception:
-            continue
-        for aid, rec in vocab.items():
-            by = (rec or {}).get("byMode") or {}
-            if not any(is_today(((bm or {}).get("last") or {}).get("at")) for bm in by.values()):
+        for aid, (got, lastdays, _best) in vocab_summary(sid).items():   # ★작은 요약만(2026-11-30)
+            if today not in lastdays:
                 continue
             stages = ["smeaning", "unscramble"] if atype.get(aid, "word") == "sentence" else ["flash", "choice", "spell", "test"]
-            if sum(1 for s in stages if by.get(s)) / len(stages) >= STUDY_DONE_RATIO:
+            if sum(1 for s in stages if s in got) / len(stages) >= STUDY_DONE_RATIO:
                 studied.add(sid)
                 break
 
@@ -3385,17 +3447,13 @@ def _treetalk_done_ids_today() -> set:
     seen = set()
     for sid in all_student_ids():
         seen.add(sid)
-        try:
-            subs = load_student_subs(sid) or {}
-        except Exception:
-            subs = {}
         rec_w = rec_s = False
-        for aid, sub in subs.items():
-            if (sub or {}).get("status") not in ("submitted", "reviewed"):
+        for aid, (status, sday, cday, avg) in subs_summary(sid).items():
+            if status not in ("submitted", "reviewed"):
                 continue
-            if _avg_score_from_sub(sub) is None:
+            if avg is None:
                 continue
-            if not (is_today(sub.get("submittedAt")) or is_today(sub.get("completedAt"))):
+            if not (sday == today or cday == today):
                 continue
             if atype.get(aid, "word") == "sentence":
                 rec_s = True
@@ -3615,16 +3673,12 @@ def due_today(back: int = 14):
         for sid in targets:
             bucket.setdefault(sid, []).append(a["id"])
 
-    subs_cache = {}                    # 학생 제출 파일은 한 번씩만 읽는다
+    # ★예전엔 학생 제출 파일을 통째로 펼쳐 전교생 것을 다 쥔 채 계산했다(메모리 급증, 2026-11-30).
+    #   이제 과제별 상태만 든 작은 요약을 쓴다(바뀐 학생만 다시 읽음).
     def _has_unfinished(sid, aids):
-        if sid not in subs_cache:
-            try:
-                subs_cache[sid] = load_student_subs(sid) or {}
-            except Exception:
-                subs_cache[sid] = {}
-        subs = subs_cache[sid]
+        summ = subs_summary(sid)
         for aid in aids:
-            if (subs.get(aid) or {}).get("status") not in ("submitted", "reviewed"):
+            if (summ.get(aid) or (None,))[0] not in ("submitted", "reviewed"):
                 return True
         return False
 
@@ -3731,52 +3785,37 @@ def treetalk_points(ym: str = "", days: str = ""):
     for sid in ids:
         p = 0
         done_aids = set()
-        # 녹음(단어/문장)
-        try:
-            subs = load_student_subs(sid) or {}
-        except Exception:
-            subs = {}
-        for aid, sub in subs.items():
+        # 녹음(단어/문장) — ★작은 요약만 본다(2026-11-30, 파일 통째 펼치기 대신)
+        for aid, (status, sday, cday, avg) in subs_summary(sid).items():
             if aid in archived:                     # 보관함으로 뺀 과제는 점수도 빠진다
                 continue
-            if (sub or {}).get("status") not in ("submitted", "reviewed"):
+            if status not in ("submitted", "reviewed"):
                 continue
             dmd = _due_md(adue.get(aid))
             if dmd is not None:
                 if not in_period(dmd):
                     continue
                 # ★마감일이 그 주간이면, 마감일을 지나서 완료했어도 그 주 점수로 인정(원장 2026-09-22)
-            elif not (in_period(sub.get("submittedAt")) or in_period(sub.get("completedAt"))):
+            elif not (in_period(sday) or in_period(cday)):
                 continue
-            avg = _avg_score_from_sub(sub)
             if avg is None:
                 continue
             p += pts(avg)
             done_aids.add(aid)
         # 익힘(단어/문장)
-        try:
-            vocab = load_vocab(sid) or {}
-        except Exception:
-            vocab = {}
-        for aid, rec in vocab.items():
+        for aid, (got, lastdays, best) in vocab_summary(sid).items():
             if aid in archived:                     # 보관함으로 뺀 과제는 점수도 빠진다
                 continue
-            by = (rec or {}).get("byMode") or {}
             dmd = _due_md(adue.get(aid))
             if dmd is not None:
                 if not in_period(dmd):
                     continue
                 # ★마감일이 그 주간이면, 마감일을 지나서 했어도 그 주 점수로 인정(원장 2026-09-22)
-            elif not any(in_period(((bm or {}).get("last") or {}).get("at")) for bm in by.values()):
+            elif not any(in_period(d) for d in lastdays):
                 continue
             stages = ["smeaning", "unscramble"] if atype.get(aid, "word") == "sentence" else ["flash", "choice", "spell", "test"]
-            if sum(1 for s in stages if by.get(s)) / len(stages) < STUDY_DONE_RATIO:
+            if sum(1 for s in stages if s in got) / len(stages) < STUDY_DONE_RATIO:
                 continue
-            best = None
-            for bm in by.values():
-                b = (bm or {}).get("best")
-                if isinstance(b, (int, float)):
-                    best = b if best is None else max(best, b)
             p += pts(best)
             done_aids.add(aid)
         if p:
