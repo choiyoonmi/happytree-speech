@@ -367,12 +367,37 @@ def _is_kinder_cls(cls: str) -> bool:
 R_KIN = re.compile(r"유치|7세")
 
 
+def _apply_shared_fields(student: dict, shared: dict, name: str):
+    """공용 명단 값(이름·반·유치부·학원·비번)을 학생 줄에 옮긴다. 로그인·명단 동기화가 같은 규칙을 쓴다."""
+    student["name"] = name
+    student["className"] = _norm_class(shared.get("cls", ""))
+    student["kinder"] = _is_kinder_cls(shared.get("cls", ""))
+    # 학원은 공용 학생계정(Apps Script)이 알려 준 값만 쓴다. 학생이 못 정한다.
+    # 옛 배포는 academy 를 안 보내므로, 그때는 기존 값을 지우지 않고 그대로 둔다.
+    ac = str(shared.get("academy") or "").strip()
+    if ac:
+        student["academy"] = ac
+    elif not student.get("academy"):
+        student["academy"] = ACADEMY_DEFAULT
+    if shared.get("pw") is not None:
+        student["pw"] = str(shared.get("pw", "")).strip()
+
+
 def upsert_shared_student(shared: dict) -> dict:
     """공용 명단 학생을 트리톡 DB에 반영하고 기존 학습 기록은 보존한다."""
     sid = str(shared.get("id", "")).strip()
     name = str(shared.get("name", "")).strip()
     if not sid or not name:
         raise HTTPException(502, "학생계정 응답이 올바르지 않아요.")
+
+    # ★먼저 공유본으로 '바뀔 게 있나'만 본다(2026-11-30 메모리 초과). 예전엔 로그인마다 db.json 전체를
+    #   새로 펼쳤다(약 25MB). 학생이 몰리는 오후 5시대엔 그게 로그인 수만큼 쌓였다. 대부분은 바뀐 게 없다.
+    ro = next((s for s in load_db_ro()["students"] if str(s.get("id")) == sid), None)
+    if ro is not None:
+        want = dict(ro)
+        _apply_shared_fields(want, shared, name)
+        if want == ro:
+            return dict(ro)
 
     with _lock:
         db = load_db()
@@ -382,18 +407,7 @@ def upsert_shared_student(shared: dict) -> dict:
             student = {"id": sid, "pw": "", "name": name, "className": ""}
             db["students"].append(student)
 
-        student["name"] = name
-        student["className"] = _norm_class(shared.get("cls", ""))
-        student["kinder"] = _is_kinder_cls(shared.get("cls", ""))
-        # 학원은 공용 학생계정(Apps Script)이 알려 준 값만 쓴다. 학생이 못 정한다.
-        # 옛 배포는 academy 를 안 보내므로, 그때는 기존 값을 지우지 않고 그대로 둔다.
-        ac = str(shared.get("academy") or "").strip()
-        if ac:
-            student["academy"] = ac
-        elif not student.get("academy"):
-            student["academy"] = ACADEMY_DEFAULT
-        if shared.get("pw") is not None:
-            student["pw"] = str(shared.get("pw", "")).strip()
+        _apply_shared_fields(student, shared, name)
         # ★바뀐 게 없으면 저장하지 않는다(2026-10-06 디스크가 가득 차자 로그인마다 db.json 2.7MB 를
         #   다시 쓰려다 실패해 아무도 로그인을 못 했다). 바뀌지 않은 로그인은 디스크를 안 건드린다.
         if before != student:
@@ -412,6 +426,7 @@ def _merge_shared_students(shared_list) -> list:
     with _lock:
         db = load_db()
         by_id = {str(s.get("id")): s for s in db["students"]}
+        before = json.dumps(db["students"], ensure_ascii=False, sort_keys=True)
         for shared in shared_list:
             shared = shared or {}
             sid = str(shared.get("id", "")).strip()
@@ -423,17 +438,11 @@ def _merge_shared_students(shared_list) -> list:
                 student = {"id": sid, "pw": "", "name": name, "className": ""}
                 db["students"].append(student)
                 by_id[sid] = student
-            student["name"] = name
-            student["className"] = _norm_class(shared.get("cls", ""))
-            student["kinder"] = _is_kinder_cls(shared.get("cls", ""))
-            ac = str(shared.get("academy") or "").strip()
-            if ac:
-                student["academy"] = ac
-            elif not student.get("academy"):
-                student["academy"] = ACADEMY_DEFAULT
-            if shared.get("pw") is not None:
-                student["pw"] = str(shared.get("pw", "")).strip()
-        save_db(db)  # ★학생마다가 아니라 여기서 딱 한 번만 저장한다
+            _apply_shared_fields(student, shared, name)
+        # ★학생마다가 아니라 여기서 딱 한 번만 저장한다. 그리고 바뀐 게 있을 때만(2026-11-30) —
+        #   3분마다 도는 동기화가 매번 db.json 을 다시 써서, 읽기 공유본이 3분마다 버려지고 새로 펼쳐졌다.
+        if json.dumps(db["students"], ensure_ascii=False, sort_keys=True) != before:
+            save_db(db)
         return db["students"]
 
 
@@ -706,6 +715,109 @@ def _stu_note(request, route, why):
         print("[stuauth]", STU_AUTH, k, v[0])
 
 
+# ---------- 메모리 기록(2026-11-30, Render 메모리 초과 재시작 네 번째) ----------
+# Render 로그를 못 보니 "그때 무엇이 돌고 있었나"를 알 수가 없었다. 30초마다 RSS(실제 메모리)와
+# 그 순간 처리 중인 요청 경로를 /data/memlog.jsonl 에 남긴다 — 디스크라 재시작해도 남는다.
+# 다음에 메모리 초과 메일이 오면 /api/health?detail=1 의 mem.log 에서 직전 기록을 보면 된다.
+MEMLOG_PATH = DATA_DIR / "memlog.jsonl"
+_MEM_INFLIGHT = {}
+_MEM_SEQ = [0]
+_MEM_BOOT = None
+
+
+def _mem_route(path: str) -> str:
+    """학생 아이디·과제 아이디 같은 긴 조각은 * 로(같은 경로끼리 세려고, 개인정보도 안 남게)."""
+    parts = path.split("/")[:4]
+    return "/".join(p if (p in ("", "api") or (len(p) <= 20 and not re.search(r"\d", p))) else "*" for p in parts)
+
+
+def _mem_enter(scope) -> int:
+    import time as _t
+    _MEM_SEQ[0] += 1
+    k = _MEM_SEQ[0]
+    _MEM_INFLIGHT[k] = (_mem_route(scope.get("path") or ""), _t.time())
+    return k
+
+
+def _mem_leave(k: int):
+    _MEM_INFLIGHT.pop(k, None)
+
+
+def _mem_now() -> dict:
+    """리눅스 /proc 에서 지금 메모리(MB)·최고치·스레드 수. 윈도(로컬)면 빈 값."""
+    out = {}
+    try:
+        with open("/proc/self/status", "r") as f:
+            for line in f:
+                k, _, v = line.partition(":")
+                if k in ("VmRSS", "VmHWM"):
+                    out["rss" if k == "VmRSS" else "peak"] = int(v.split()[0]) // 1024
+                elif k == "Threads":
+                    out["threads"] = int(v.strip())
+    except Exception:
+        pass
+    return out
+
+
+def _mem_sample(note: str = "") -> dict:
+    import time as _t
+    from collections import Counter
+    now = _t.time()
+    m = _mem_now()
+    fl = Counter(r for r, _s in list(_MEM_INFLIGHT.values()))
+    slow = sorted(((round(now - s), r) for r, s in list(_MEM_INFLIGHT.values())), reverse=True)[:5]
+    rec = {"t": _t.strftime("%m/%d %H:%M:%S", _t.gmtime(now + 9 * 3600)), **m,
+           "inflight": dict(fl.most_common(8)), "n": sum(fl.values())}
+    if slow and slow[0][0] >= 10:
+        rec["slow"] = slow
+    if note:
+        rec["note"] = note
+    return rec
+
+
+def _mem_write(rec: dict):
+    try:
+        with open(MEMLOG_PATH, "a", encoding="utf-8") as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        if MEMLOG_PATH.stat().st_size > 1_500_000:          # 약 6천 줄 넘으면 뒤 절반만 남긴다
+            lines = MEMLOG_PATH.read_text(encoding="utf-8").splitlines()[-3000:]
+            MEMLOG_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    except Exception:
+        pass
+
+
+def _mem_tail(n: int = 40) -> list:
+    try:
+        lines = MEMLOG_PATH.read_text(encoding="utf-8").splitlines()[-n:]
+        return [json.loads(x) for x in lines if x.strip()]
+    except Exception:
+        return []
+
+
+def _mem_loop():
+    import time as _t
+    global _MEM_BOOT
+    _MEM_BOOT = _t.strftime("%m/%d %H:%M:%S", _t.gmtime(_t.time() + 9 * 3600))
+    _mem_write(_mem_sample("boot"))
+    last_rss = 0
+    while True:
+        _t.sleep(30)
+        try:
+            rec = _mem_sample()
+            rss = rec.get("rss") or 0
+            # 조용할 땐 5분에 한 번만, 300MB 넘거나 30MB 넘게 뛰면 매번 남긴다(디스크 아끼려고)
+            if rss >= 300 or abs(rss - last_rss) >= 30 or int(_t.time()) % 300 < 30:
+                _mem_write(rec)
+                if rss >= 380:
+                    print("[mem] 높음", rec)
+            last_rss = rss
+        except Exception as e:
+            print("[mem] 기록 실패:", e)
+
+
+threading.Thread(target=_mem_loop, daemon=True).start()
+
+
 class WhoMiddleware:
     """요청 하나마다 Request 를 기억해 둔다. 저장 함수들까지 request 를 넘기지 않아도 되게."""
     def __init__(self, app):
@@ -713,6 +825,16 @@ class WhoMiddleware:
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http":
+            key = _mem_enter(scope)
+            try:
+                await self._http(scope, receive, send)
+            finally:
+                _mem_leave(key)
+            return
+        await self.inner(scope, receive, send)
+
+    async def _http(self, scope, receive, send):
+        if True:
             req = Request(scope)
             _REQ.set(req)
             if STU_AUTH != "off" and scope.get("method") != "OPTIONS":
@@ -1007,6 +1129,9 @@ def health(detail: str = ""):
     }
     if request_detail:
         out["stuauth"] = {"mode": STU_AUTH, "log": {k: v for k, v in sorted(_STU_LOG.items())}}
+        out["mem"] = {"boot": _MEM_BOOT, "store": store.MODE,
+                      "arena": os.environ.get("MALLOC_ARENA_MAX", ""),
+                      "now": _mem_sample(), "log": _mem_tail(40)}
     # ★저장이 전부 500 이 날 때 Render 로그 없이도 디스크가 찼는지 보려고(2026-10-06)
     try:
         import shutil
