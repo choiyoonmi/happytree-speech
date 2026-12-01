@@ -1528,8 +1528,26 @@ def add_student(payload: dict = Body(...)):
             "academy": str(payload.get("academy") or "").strip() or ACADEMY_DEFAULT,
         }
         db["students"].append(student)
+        # ★새 학생이 다른 학생과 같은 과제를 받게(2026-12-01, 관리자 학생 등록의 '트리톡 과제').
+        #   그 학생이 받은 과제 중 오늘 이후 마감(또는 마감 없음)·배포 중인 것에 새 아이디를 붙인다.
+        #   같은 학원 과제만 — 다른 학원 학생 아이디를 넣어도 남의 과제에 끼지 못한다.
+        copied = 0
+        src = str(payload.get("copyFrom") or "").strip()
+        if src and src != sid:
+            today = _today_kr()
+            for a in db.get("assignments", []):
+                ids = a.get("assignedIds") or []
+                if src not in ids or sid in ids or a.get("deletedAt") or not a.get("published", True):
+                    continue
+                if academy_of_student(a) != student["academy"]:
+                    continue
+                due = str(a.get("dueDate") or "")[:10]
+                if due and due < today:
+                    continue
+                a["assignedIds"] = list(ids) + [sid]
+                copied += 1
         save_db(db)
-    return student
+    return {**student, "copied": copied}
 
 
 @app.post("/api/students/resync")
