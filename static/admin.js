@@ -4037,6 +4037,88 @@ function spreadDates(startIso, weekdays, count, isOff) {
   return out;
 }
 
+// ★학생 화면에서 바로 나누기·합치기(원장 2026-12-01 "이런 기능들이 손쉽게").
+// 공경윤 선생님이 학생 화면에서 합치기를 찾다 못 찾음 — 교재 화면 깊숙이(📚→학년→교재→👤)만 있었다.
+// 서버 /students/<sid>/book-pieces 그대로: 이 학생 것만, 이미 한 Day 는 건드리지 않는다.
+const PIECE_RE = /\(\d+\/\d+\)\s*$/;
+function StudentPieces({ student, assignments, reload, onClose }) {
+  const sid = student.id;
+  const mine = (assignments || []).filter(a => a.published !== false &&
+    (!(a.assignedIds || []).length || a.assignedIds.includes(sid)));
+  const books = (() => {
+    const m = {};
+    mine.forEach(a => {
+      const b = (a.book || "").trim(); if (!b) return;   // 서버도 a.book 그대로 비교
+      const o = m[b] = m[b] || { book: b, n: 0, pieces: 0 };
+      o.n++; if (PIECE_RE.test(a.title || "")) o.pieces++;
+    });
+    return Object.values(m).sort((x, y) => (y.pieces - x.pieces) || x.book.localeCompare(y.book));
+  })();
+  const [book, setBook] = useState(books.length ? books[0].book : "");
+  const cur = books.find(b => b.book === book);
+  const [mode, setMode] = useState(cur && cur.pieces ? "merge" : "split");
+  const [prev, setPrev] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const pickBook = (b) => {
+    setBook(b); setPrev(null); setErr("");
+    const o = books.find(x => x.book === b);
+    setMode(o && o.pieces ? "merge" : "split");   // 나뉜 게 있으면 합치기부터
+  };
+  const run = async (dryRun) => {
+    if (!book) return setErr("교재를 골라 주세요.");
+    setBusy(true); setErr("");
+    try {
+      const r = await apiPost(`/students/${encodeURIComponent(sid)}/book-pieces`,
+        { book, mode, splitMode: "half", splitN: 10, reschedule: false, dryRun });
+      if (dryRun) setPrev(r);
+      else {
+        if (reload) await reload();
+        setPrev(null);
+        alert(r.changed ? `${student.name} 학생만 ${mode === "split" ? "나눴어요" : "합쳤어요"}! (Day ${r.changed}개 → 과제 ${r.created}개)\n다른 학생 과제는 그대로예요.`
+                        : "바꿀 Day가 없었어요.");
+      }
+    } catch (e) { setErr(e.message); }
+    setBusy(false);
+  };
+  if (!books.length) return <div className="muted" style={{ marginTop:10, fontSize:12 }}>받고 있는 교재가 없어요.</div>;
+  return (
+    <div style={{ marginTop:10 }}>
+      <select className="field" style={{ margin:0 }} value={book} onChange={e => pickBook(e.target.value)}>
+        {books.map(b => (<option key={b.book} value={b.book}>{b.book} · 과제 {b.n}개{b.pieces ? ` (나뉜 조각 ${b.pieces}개)` : ""}</option>))}
+      </select>
+      <div className="seg" style={{ marginTop:8 }}>
+        {[["merge","🔗 합치기"],["split","✂️ 나누기"]].map(([m,l]) => (
+          <button key={m} className={mode===m?"on":""} onClick={()=>{ setMode(m); setPrev(null); }}>{l}</button>
+        ))}
+      </div>
+      <div className="muted" style={{ fontSize:11, marginTop:6 }}>
+        {mode === "merge" ? "(1/2)(2/2)로 나뉜 Day를 하나로 합쳐요. 마감은 앞 조각 날짜예요."
+                          : "Day마다 단어를 절반씩 앞·뒤 둘로 나눠요. 두 조각 모두 원래 날짜예요."}
+        {" "}<b>{student.name} 학생 것만</b> 바뀌고, 이미 한 Day는 그대로 둬요.
+      </div>
+      {prev && (
+        <div style={{ marginTop:8, padding:8, background:"var(--cream)", borderRadius:8, fontSize:12, lineHeight:1.6 }}>
+          {prev.changed ? <>
+            <b style={{ color:"var(--navy)" }}>Day {prev.changed}개 → 과제 {prev.created}개</b>
+            {prev.skippedDone ? <span className="muted"> · 이미 한 {prev.skippedDone}개는 그대로</span> : null}
+            <div style={{ maxHeight:150, overflowY:"auto", marginTop:4 }}>
+              {(prev.pieces || []).map((x,i) => (<div key={i}>{x.title} <span className="muted">· {x.n}개{x.dueDate ? " · " + formatDue(x.dueDate) : ""}</span></div>))}
+            </div>
+          </> : <span>{mode === "merge" ? "합칠 나뉜 Day가 없어요." : "나눌 Day가 없어요."}{prev.skippedDone ? ` (이미 한 ${prev.skippedDone}개는 그대로)` : ""}</span>}
+        </div>
+      )}
+      {err && <div className="err" style={{ marginTop:6 }}>{err}</div>}
+      <div className="row" style={{ gap:6, marginTop:8 }}>
+        {!prev || !prev.changed
+          ? <button className="btn" style={{ flex:1 }} disabled={busy} onClick={()=>run(true)}>{busy ? "살펴보는 중..." : "미리 보기"}</button>
+          : <button className="btn" style={{ flex:1 }} disabled={busy} onClick={()=>run(false)}>{busy ? "바꾸는 중..." : `${mode==="merge" ? "🔗" : "✂️"} ${student.name} 학생만 ${mode==="merge" ? "합치기" : "나누기"}`}</button>}
+        <button className="btn-ghost" style={{ flex:"0 0 auto" }} onClick={onClose}>✕ 닫기</button>
+      </div>
+    </div>
+  );
+}
+
 // ★학생 화면에서 바로 과제 넣기(원장 2026-11-05 "학생이름 검색하면 바로 과제넣기도").
 // 전에는 과제관리→교재→📤 과제 내기→개별→학생 고르기였다. 받던 교재는 다음 Day가 미리 골라진다.
 function StudentAddTask({ student, assignments, reload, todayIso, onDone }) {
@@ -4340,7 +4422,7 @@ function StudentReview({ student, assignments, reload, onBack, startPp }) {
       <div className="card" style={{ padding:"10px 12px", marginBottom:12 }}>
         <div style={{ fontWeight:700, color:"var(--navy)", fontSize:13, marginBottom:6 }}>📅 {student.name} 학생 과제 넣기·일정 바꾸기·지우기</div>
         <div className="row" style={{ gap:6, flexWrap:"wrap" }}>
-          {[["add","➕ 과제 넣기"],["trip","✈️ 여행·결석"],["sessions","⏭ 미루기"],["cal","🗓 달력에서 옮기기"],["del","🗑 과제 지우기"]].map(([k,l]) => (
+          {[["add","➕ 과제 넣기"],["trip","✈️ 여행·결석"],["sessions","⏭ 미루기"],["cal","🗓 달력에서 옮기기"],["pieces","✂️🔗 나누기·합치기"],["del","🗑 과제 지우기"]].map(([k,l]) => (
             <button key={k} className={ppOpen===k ? "btn" : "btn-ghost"} style={{ fontSize:12, padding:"6px 10px" }}
               onClick={()=>{ setPpOpen(ppOpen===k ? null : k); setPpPrev(null); }}>{l}</button>
           ))}
@@ -4348,6 +4430,10 @@ function StudentReview({ student, assignments, reload, onBack, startPp }) {
         {ppOpen === "add" && (
           <StudentAddTask student={student} assignments={assignments} reload={reload} todayIso={todayIso}
             onDone={()=>setPpOpen("cal")} />
+        )}
+        {ppOpen === "pieces" && (
+          <StudentPieces student={student} assignments={assignments}
+            reload={async () => { if (reload) await reload(); setStamp(x => x + 1); }} onClose={()=>setPpOpen(null)} />
         )}
         {(ppOpen === "trip" || ppOpen === "sessions") && (
           <div style={{ marginTop:10 }}>
