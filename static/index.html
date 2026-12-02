@@ -18,17 +18,19 @@
     window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(()=>{}));
   }
 </script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+<!-- ★2026-12-02 미리 조립: React 는 우리 서버(/vendor), 학생 화면은 미리 번역한 /build/*.js.
+     예전처럼 cdnjs 에서 Babel 을 받아 기기에서 번역하면 아이폰 개인정보 보호 모드에서 트리톡만 안 열렸다.
+     원본(common·games·sgames·student.js)을 고치면 node tools/build_student.js 를 돌려야 반영된다. -->
+<script src="/vendor/react-18.2.0.min.js"></script>
+<script src="/vendor/react-dom-18.2.0.min.js"></script>
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
 <div id="root"></div>
-<script type="text/babel" src="/common.js"></script>
-<script type="text/babel" src="/games.js"></script>
-<script type="text/babel" src="/sgames.js"></script>
-<script type="text/babel" src="/student.js"></script>
+<script src="/build/common.js"></script>
+<script src="/build/games.js"></script>
+<script src="/build/sgames.js"></script>
+<script src="/build/student.js"></script>
 <script>
 /* ★뒤로 막기(2026-11-09 원장 "학습중 로그아웃이 되면 안 돼") — 포털 카드는 앱을 새 탭으로 연다. 안드로이드 태블릿에서
    '뒤로'(가장자리 밀기·◁)를 하면 앱 안 이전 화면이 아니라 탭이 통째로 닫혀 포털로 돌아갔다.

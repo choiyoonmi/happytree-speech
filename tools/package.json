@@ -1,0 +1,1 @@
+{ "private": true, "description": "트리톡 학생 화면 미리 조립 도구 (node build_student.js)", "dependencies": { "@babel/standalone": "7.23.5", "react": "18.2.0", "react-dom": "18.2.0" } }

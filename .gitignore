@@ -4,3 +4,5 @@ __pycache__/
 # 분리 전 원본(되돌릴 땐 git 이력을 쓴다)
 static/index.html.bak
 app.py.bak
+tools/node_modules/
+tools/package-lock.json
