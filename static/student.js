@@ -277,7 +277,7 @@ function PushBell({ studentId }) {
 function isKin() { return !!window.__HT_KIN; }
 // 유치부 화면에선 '시험'이란 말 대신 '책 마무리'(제목 원본은 그대로 둔다)
 function kinTitle(t) { return isKin() ? String(t || "").replace(/권말\s*진급\s*시험|진급\s*시험|시험/g, "책 마무리") : t; }
-const PHONICS_BOOK = /^LV1 (\d권|사이트워즈)$/;   // LV1 = 파닉스(1권 알파벳, 2권 단모음 …)
+const PHONICS_BOOK = /^(LV1 (\d권|사이트워즈)|사이트워즈 \d권)$/;   // LV1 = 파닉스(1권 알파벳, 2권 단모음 …)
 function isPhonics(a) {
   return a.type === "phonics" || a.kind === "phonics" || (a.type === "exam" && PHONICS_BOOK.test(a.book || ""));
 }

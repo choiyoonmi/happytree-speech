@@ -3920,7 +3920,7 @@ def _rounds_done(items, item_count, rounds_total):
 # 나눠 낸 Day('(1/2)','(2/2)')는 조각이 다 끝나야 한다. 날짜와 상관없이 끝낸 순간 연다.
 # 보관함의 시험(published=false, 배정 없음)을 원본으로 두고 그 학생만 배정한 사본을 만든다.
 # ★원본을 공개하면 안 된다 — assignedIds 가 비어 있으면 학원 학생 전부에게 뜬다.
-_LV_BOOK = re.compile(r"^LV\d+ (\d+권|사이트워즈)$")   # LV1 사이트워즈도 마지막 세트를 끝내면 마무리 시험이 열린다
+_LV_BOOK = re.compile(r"^(LV\d+ (\d+권|사이트워즈)|사이트워즈 \d권)$")   # LV1 사이트워즈·사이트워즈 n권(단독 코스)도 마지막 Day를 끝내면 마무리 시험이 열린다
 _DAY_NO = re.compile(r"Day\s*0*(\d+)")
 
 
@@ -4905,7 +4905,7 @@ def student_report(student_id: str, start: str = "", end: str = ""):
             ph = {"quiz": q.get("score"),
                   # 알파벳은 그날 글자(A·B·C), 단모음은 단어 12개라 '단모음 a' 로 줄인다
                   # 1·2권은 Phonics Monster 목차라 제목 괄호 안('Unit 1: A · B · C', 'Game 1: Unit 1~2')을 그대로
-                  "letters": [(re.search(r"\(([^)]*)\)", a.get("title") or "") or [None, ""])[1]] if a.get("book") in ("LV1 1권", "LV1 2권", "LV1 3권", "LV1 4권", "LV1 5권", "LV1 6권") else
+                  "letters": [(re.search(r"\(([^)]*)\)", a.get("title") or "") or [None, ""])[1]] if a.get("book") in ("LV1 1권", "LV1 2권", "LV1 3권", "LV1 4권", "LV1 5권", "LV1 6권", "사이트워즈 1권", "사이트워즈 2권", "사이트워즈 3권", "사이트워즈 4권") else
                              [k.upper() for k in _its] if len(_its) <= 3 else
                              [{"LV1 3권": f"장모음 {_v}", "LV1 4권": "이중자음", "LV1 5권": "이중모음", "LV1 6권": "총복습", "LV1 사이트워즈": "사이트워즈"}.get(a.get("book"), f"단모음 {_v}")],
                   "weak": [(k.upper() if len(k) == 1 else k) for k, v in lt.items() if (v or {}).get("ok", 0) < (v or {}).get("n", 0)],
@@ -5043,7 +5043,8 @@ def student_report(student_id: str, start: str = "", end: str = ""):
     # ── 파닉스(LV1) 이달 요약 — 국영수 월간 통합 성적표 영어 칸의 '🔤 파닉스' 줄(원장 2026-10-30) ──
     #   발음 평균(overallAverage)에는 안 섞는다. 퀴즈는 듣기·읽기 선택형이라 발음 점수와 뜻이 다르다.
     ph_names = {"LV1 1권": "알파벳", "LV1 2권": "단모음", "LV1 3권": "장모음", "LV1 4권": "이중자음",
-                "LV1 5권": "이중모음", "LV1 6권": "총복습", "LV1 사이트워즈": "사이트워즈"}
+                "LV1 5권": "이중모음", "LV1 6권": "총복습", "LV1 사이트워즈": "사이트워즈",
+                "사이트워즈 1권": "사이트워즈 1권", "사이트워즈 2권": "사이트워즈 2권", "사이트워즈 3권": "사이트워즈 3권", "사이트워즈 4권": "사이트워즈 4권"}
     ph_days, ph_quiz, ph_say, ph_sent, ph_areas, ph_lt, ph_exams, ph_last = 0, [], [], [], {}, {}, [], None
     for a in assigned:
         if a.get("book") not in ph_names:

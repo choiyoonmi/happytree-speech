@@ -651,6 +651,28 @@ SIGHT_DAYS = [{"day": i + 1, "words": [list(w) for w in ws],
               for i, ws in enumerate(SIGHT)]
 SIGHT_WORDS = [w for d in SIGHT_DAYS for w in d["words"]]
 
+# ── 사이트워즈 단독 코스 1~4권 (원장 2026-12-02 "사이트워즈만 따로 코스를 만들고 교재를") ──
+#   파닉스 LV1 과 따로, 누구나 받는 책. 인쇄 교재(단어급수교재/sight_book.py)와 유닛이 똑같다.
+#   유닛 하루 = 세트 2개(8단어·문장 4). 1권 세트 1~20 · 2권 21~40 · 3권 41~60 · 4권 61~79(마지막 유닛은 77~79, 명사 11개).
+#   옛 'LV1 사이트워즈'(79세트)는 배정된 아이가 있을 수 있어 그대로 둔다.
+SC_RANGES = [(1, 20), (21, 40), (41, 60), (61, 79)]
+SC_BOOKS = []
+for _bi, (_a, _b) in enumerate(SC_RANGES):
+    _sets = list(range(_a, _b + 1))
+    _groups = [_sets[i:i + 2] for i in range(0, len(_sets), 2)]
+    if len(_groups[-1]) == 1:          # 4권: 세트 79 하나만 남으면 앞 유닛에 붙인다
+        _last = _groups.pop()
+        _groups[-1] = _groups[-1] + _last
+    _units = []
+    for _ui, _g in enumerate(_groups):
+        _ds = [SIGHT_DAYS[s - 1] for s in _g]
+        _units.append({"day": _ui + 1, "sets": _g, "words": [w for d in _ds for w in d["words"]],
+                       "sents": [x for d in _ds for x in d["sents"]]})
+    SC_BOOKS.append({"book": f"사이트워즈 {_bi + 1}권", "bookName": f"사이트워즈 {_bi + 1}권", "no": _bi + 1,
+                     "days": _units,
+                     "prev": [w for d in SIGHT_DAYS[:_a - 1] for w in d["words"]]})   # 앞 권 단어(보기 섞을 때)
+SC_BOOK_NAMES = [b["book"] for b in SC_BOOKS]
+
 
 def _ph(ipa, letter):
     return f'<phoneme alphabet="ipa" ph="{ipa}">{letter}</phoneme>'
@@ -801,6 +823,17 @@ def _templates():
                  "type": "exam", "kind": "phonics", "items": [w[0] for w in SHORT_WORDS], "meanings": [],
                  "passScore": 70, "rounds": 1, "dueDate": None, "assignedIds": [], "assignedClasses": [],
                  "exampleAudio": [], "recordMode": "each", "published": False})
+    for b in SC_BOOKS:   # 사이트워즈 단독 코스 1~4권: Day = 교재 유닛
+        for d in b["days"]:
+            rows.append({"id": f"phx-sc{b['no']}-d{d['day']:02d}", "book": b["book"], "type": "phonics", "phonicsDay": d["day"],
+                         "title": f"{b['book']} Day {d['day']} (Unit {d['day']:02d}: {' · '.join(w[0] for w in d['words'])})",
+                         "items": [w[0] for w in d["words"]],
+                         "meanings": [], "rounds": 1, "dueDate": None, "assignedIds": [], "assignedClasses": [],
+                         "exampleAudio": [], "recordMode": "each", "published": False})
+        rows.append({"id": f"phx-sc{b['no']}-exam", "title": f"{b['book']} 마무리 시험", "book": b["book"],
+                     "type": "exam", "kind": "phonics", "items": [w[0] for d in b["days"] for w in d["words"]], "meanings": [],
+                     "passScore": 70, "rounds": 1, "dueDate": None, "assignedIds": [], "assignedClasses": [],
+                     "exampleAudio": [], "recordMode": "each", "published": False})
     return rows
 
 
@@ -952,6 +985,7 @@ def make_router(*, data_dir: Path, azure_key, azure_region, run_assessment,
                          "dg": {k: v[1] for k, v in DIGRAPH_SND.items()},
                          "dv": {k: v[1] for k, v in DV_SND.items()}},
                 "sight": {"book": BOOKS, "bookName": "사이트워즈", "days": SIGHT_DAYS},
+                "sightc": SC_BOOKS,
                 "rev": {"book": BOOK6, "bookName": BOOK6_NAME, "days": REV,
                         "snd": {k: v[1] for k, v in LONG_SND.items()},
                         "dg": {k: v[1] for k, v in DIGRAPH_SND.items()},
@@ -997,11 +1031,17 @@ def make_router(*, data_dir: Path, azure_key, azure_region, run_assessment,
         student = next((s for s in db.get("students", []) if str(s.get("id")) == sid), None)
         mine = lambda a: (a.get("published") is not False and
                           (not a.get("assignedIds") or sid in [str(x) for x in a["assignedIds"]]))
-        ALLB = (BOOK, BOOK2, BOOK3, BOOK4, BOOK5, BOOK6, BOOKS)
+        SCB = {b["book"]: b for b in SC_BOOKS}
+        ALLB = (BOOK, BOOK2, BOOK3, BOOK4, BOOK5, BOOK6, BOOKS) + tuple(SCB)
         books = sorted({a.get("book") for a in db["assignments"] if a.get("book") in ALLB and mine(a)})
-        book = book if book in ALLB else ([b for b in books if b != BOOKS] or books or [BOOK])[-1]
+        book = book if book in ALLB else ([b for b in books if b != BOOKS and b not in SCB] or books or [BOOK])[-1]
         rows = [a for a in db["assignments"] if a.get("book") == book and mine(a)]
-        if book == BOOKS:
+        if book in SCB:
+            _ds = SCB[book]["days"]
+            keys = [w[0] for d in _ds for w in d["words"]]
+            groups = [{"name": f"Unit {d['day']:02d}", "vowel": "", "keys": [w[0] for w in d["words"]]} for d in _ds]
+            info = {w[0]: {"ko": w[1], "emoji": ""} for d in _ds for w in d["words"]}
+        elif book == BOOKS:
             keys = [w[0] for w in SIGHT_WORDS]
             groups = [{"name": f"세트 {d['day']}", "vowel": "", "keys": [w[0] for w in d["words"]]} for d in SIGHT_DAYS]
             info = {w[0]: {"ko": w[1], "emoji": ""} for w in SIGHT_WORDS}
@@ -1072,7 +1112,7 @@ def make_router(*, data_dir: Path, azure_key, azure_region, run_assessment,
                           "takes": sorted(v["takes"], key=lambda t: t.get("at") or "", reverse=True)[:3]}
         return {"student": {"id": sid, "name": (student or {}).get("name") or sid,
                             "grade": (student or {}).get("grade") or ""},
-                "book": book, "bookName": {BOOK2: BOOK2_NAME, BOOK3: BOOK3_NAME, BOOK4: BOOK4_NAME, BOOK5: BOOK5_NAME, BOOK6: BOOK6_NAME, BOOKS: "사이트워즈"}.get(book, BOOK_NAME), "books": books,
+                "book": book, "bookName": {BOOK2: BOOK2_NAME, BOOK3: BOOK3_NAME, BOOK4: BOOK4_NAME, BOOK5: BOOK5_NAME, BOOK6: BOOK6_NAME, BOOKS: "사이트워즈", **{k: k for k in SCB}}.get(book, BOOK_NAME), "books": books,
                 "days": day_rows, "letters": letters, "groups": groups, "info": info,
                 "areas": areas, "exam": exam_out}
 

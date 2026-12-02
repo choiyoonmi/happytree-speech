@@ -892,15 +892,16 @@ function sentQ(type, x, pool){
 // 그림으로 못 그리는 단어라 '보고 바로 읽기'가 목표: 보고 듣기 → 듣고 찾기 → 글자 맞추기 → 빨리 읽기 → 문장.
 let SIGHTMODE = false;
 const setWords = () => SD.words;                       // [[word, 뜻], …]
-const prevSight = () => BK.days.filter(d=>d.day < DAY).flatMap(d=>d.words);
+const prevSight = () => BK.days.filter(d=>d.day < DAY).flatMap(d=>d.words).concat(BK.prev||[]);   // 사이트워즈 n권: 앞 권 단어도 보기로
 function sightInit(){ BK.days.forEach(d=>d.words.forEach(w=>{ WD[w[0]] = {w:[w[0], w[1], ''], f:{pat:w[0], name:'세트 '+d.day, words:d.words}, d} })) }
 
 // 👀 보고 듣기 — 카드 4장, 누르면 읽어 준다(두 번씩)
 function sflash(){
   const ws = setWords(), cnt = {};
+  const many = ws.length > 4;   // 사이트워즈 n권은 하루 8단어(마지막 유닛 11) → 4줄로
   h(`<p class="guide">👀 보고 들어요 — 카드를 두 번씩 눌러요<small id="how"></small></p>
-     <div class="cards5" style="grid-template-columns:repeat(2,minmax(0,1fr));max-width:560px">${ws.map((w,i)=>`<button class="c5 sw4" data-i="${i}">
-       <span class="w en" style="font-size:min(12vw,64px)">${w[0]}</span><span class="ko">${w[1]}</span></button>`).join('')}</div>
+     <div class="cards5" style="grid-template-columns:repeat(${many?4:2},minmax(0,1fr));max-width:${many?900:560}px">${ws.map((w,i)=>`<button class="c5 sw4" data-i="${i}">
+       <span class="w en" style="font-size:${many?'min(7vw,46px)':'min(12vw,64px)'}">${w[0]}</span><span class="ko">${w[1]}</span></button>`).join('')}</div>
      <button class="btn hide" id="nx">다음 ▶</button>`);
   const check = ()=>{ const n = ws.filter((_,i)=>(cnt[i]||0)>=2).length; $('#how').textContent = `${n} / ${ws.length}`;
     if(n===ws.length && $('#nx').classList.contains('hide')){ fruit(); $('#nx').classList.remove('hide') } };
@@ -1008,7 +1009,7 @@ function goSight(nextI, node){
   let lanes = `<div class="lane"><div class="lt" style="font-size:24px">단어</div>${idx(s=>['sflash','sfind','sunscr','ssay'].includes(s.t)).map(node).join('')}</div>`;
   lanes += KIN ? `<div class="lane"><div class="lt" style="font-size:24px">퀴즈</div>${idx(s=>s.t==='quiz').map(node).join('')}</div>` : `<div class="lane"><div class="lt" style="font-size:24px">문장</div>${idx(s=>['sbuild','sread','quiz'].includes(s.t)).map(node).join('')}
     <div class="en sents">${SD.sents.map(x=>x.en).join('<br>')}</div></div>`;
-  h(`<p class="guide">${SNAME?SNAME+', ':''}사이트워즈 ${DAY}세트 <small>보자마자 읽는 단어예요</small></p>
+  h(`<p class="guide">${SNAME?SNAME+', ':''}${BK.no ? BK.book+' · Unit '+String(DAY).padStart(2,'0') : '사이트워즈 '+DAY+'세트'} <small>보자마자 읽는 단어예요</small></p>
      <div class="row" style="gap:10px;margin-bottom:10px">${SD.words.map(w=>`<span class="light en" style="font-size:30px"><b style="color:var(--navy)">${w[0]}</b></span>`).join('')}</div>
      <div class="map">${lanes}</div>
      <div class="row">
@@ -1845,9 +1846,11 @@ function examRun(){
   }catch(e){ h(`<p class="guide">불러오지 못했어요. 새로고침 해 주세요 🙏<small>${e.message||''}</small></p>`); return }
 
   // LV1 2권(단모음)인가 — 과제의 책 이름, 시연은 ?book=2
-  SIGHTMODE = A ? A.book === C.sight.book : QS.get('book') === 's';
+  // 사이트워즈 단독 코스 1~4권(교재와 같은 유닛) — 과제 책 이름, 시연·교재 QR 은 ?book=s1~s4&day=N
+  const SCB = (C.sightc||[]).find(b=> A ? A.book === b.book : QS.get('book') === 's'+b.no);
+  SIGHTMODE = !!SCB || (A ? A.book === C.sight.book : QS.get('book') === 's');
   if(SIGHTMODE){
-    BK = C.sight; sightInit();
+    BK = SCB || C.sight; sightInit();
     if(A && A.type==='exam') return examIntro();
     const want = A ? (A.items||[]).join() : null, tday = A && +(((A.title||'').match(/Day\s*0*(\d+)/)||[])[1]||0);
     SD = (want && BK.days.find(d=>d.words.map(w=>w[0]).join()===want)) || (tday && BK.days.find(d=>d.day===tday))
