@@ -1981,6 +1981,7 @@ function PortalOnly({ failed, onBattle }) {
             {failed ? "로그인이 안 됐어요." : "트리톡은 학생 포털에서 들어와요."}
           </div>
           <div className="muted" style={{ marginTop:8, lineHeight:1.6 }}>학생 포털에서 내 이름을 확인하고<br/>트리톡을 눌러 다시 들어와 주세요.</div>
+          {typeof failed === "string" && <div style={{ marginTop:8, fontSize:12, color:"#a0aab0" }}>({failed})</div>}
           <div style={{height:16}} />
           <a className="btn full" href={STUDENT_PORTAL} style={{ display:"block", textDecoration:"none", textAlign:"center" }}>학생 포털로 가기</a>
         </div>
@@ -1997,17 +1998,37 @@ function PortalOnly({ failed, onBattle }) {
   );
 }
 
-/* 학생 포털 입장권 확인(JSONP — 포털은 다른 주소라서) */
+/* 학생 포털 입장권 확인(JSONP — 포털은 다른 주소라서). cb(ok, 실패 이유)
+   ★2026-12-02 위지유 아이폰에서만 자동 로그인이 계속 안 됐는데 이유를 알 길이 없었다 →
+   JSONP 가 연결 실패·시간 초과면 fetch 로 한 번 더 묻고, 그래도 안 되면 이유를 돌려준다. */
+const TICKET_CHECK = "https://student.happytreeacademy.com/api/ticketcheck";
 function ticketOk(sid, t, cb) {
-  if (!sid || !t) { cb(false); return; }
+  if (!sid) { cb(false, "아이디없음"); return; }
+  if (!t) { cb(false, "입장권없음"); return; }
+  const q = "?id=" + encodeURIComponent(sid) + "&t=" + encodeURIComponent(t);
   const n = "__httk" + Date.now() + Math.floor(Math.random() * 10000), sc = document.createElement("script");
   let done = false;
-  const fin = v => { if (done) return; done = true; clearTimeout(to); try { delete window[n]; } catch (e) {} sc.remove(); cb(v); };
-  const to = setTimeout(() => fin(false), 10000);
-  window[n] = d => fin(!!(d && d.ok));
-  sc.onerror = () => fin(false);
-  sc.src = "https://student.happytreeacademy.com/api/ticketcheck?id=" + encodeURIComponent(sid) + "&t=" + encodeURIComponent(t) + "&callback=" + n;
+  const again = why => fetch(TICKET_CHECK + q, { cache: "no-store" })
+    .then(r => r.json()).then(d => cb(!!(d && d.ok), d && d.ok ? "" : "입장권틀림"))
+    .catch(() => cb(false, why));
+  const fin = (v, why) => {
+    if (done) return; done = true; clearTimeout(to); try { delete window[n]; } catch (e) {} sc.remove();
+    if (v) cb(true, ""); else if (why === "입장권틀림") cb(false, why); else again(why);
+  };
+  const to = setTimeout(() => fin(false, "확인시간초과"), 10000);
+  window[n] = d => fin(!!(d && d.ok), "입장권틀림");
+  sc.onerror = () => fin(false, "확인연결실패");
+  sc.src = TICKET_CHECK + q + "&callback=" + n;
   document.head.appendChild(sc);
+}
+/* 자동 로그인 실패 이유를 학생 포털 로그인 기록(원장 👁 접속 기록 '학생 로그인')에 남긴다 */
+function reportAutoFail(sid, why) {
+  try {
+    const m = navigator.userAgent.match(/OS (\d+)_(\d+)/), ios = m ? " iOS" + m[1] + "." + m[2] : "";
+    const body = JSON.stringify({ id: sid, app: "트리톡", why: (why || "") + ios });
+    if (navigator.sendBeacon) navigator.sendBeacon("https://student.happytreeacademy.com/api/appfail", body);
+    else fetch("https://student.happytreeacademy.com/api/appfail", { method: "POST", body, keepalive: true, mode: "no-cors" });
+  } catch (e) {}
 }
 
 function App() {
@@ -2028,9 +2049,9 @@ function App() {
         const kept = JSON.parse(sessionStorage.getItem("tt_student") || "null");
         if (kept && kept.id === autoSid) { setStudent(kept); setRole("student"); return; }
       } catch (e) {}
-      const fail = () => { setAutoFail(true); setRole(null); };
-      ticketOk(autoSid, (params.get("t") || "").trim(), ok => {
-        if (!ok) { fail(); return; }
+      const fail = why => { reportAutoFail(autoSid, why); setAutoFail(why || true); setRole(null); };
+      ticketOk(autoSid, (params.get("t") || "").trim(), (ok, why) => {
+        if (!ok) { fail(why); return; }
         const pw = params.get("spw") || autoSid;
         apiPost("/login/student", { id: autoSid, pw })
           .then(r => {
@@ -2038,7 +2059,7 @@ function App() {
             try { sessionStorage.setItem("tt_student", JSON.stringify(r.student)); } catch (e) {}
             setStudent(r.student); setRole("student");
           })
-          .catch(fail);
+          .catch(e => fail("로그인실패 " + String((e && e.message) || e).slice(0, 30)));
       });
     }
   }, []);
