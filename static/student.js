@@ -1971,6 +1971,28 @@ function Login({ onStudent, onBattle }) {
    그래서 학생 로그인 칸을 없애고, 포털이 넘겨 준 ?sid= 로만 들어온다. 실패하면 칸 대신 포털로 돌려보낸다.
    (예전 Login 화면은 남겨 두되 쓰지 않는다 — 선생님은 /admin.html 로 따로 들어간다.) */
 function PortalOnly({ failed, onBattle }) {
+  /* ★2026-12-03 원장 "입장권 지나면 바로 포털로": 예전에 열어 둔 트리톡 창을 다시 열면 입장권(15분)이 지나 있어
+     '로그인이 안 됐어요'에서 학생이 버튼을 한 번 더 눌러야 했다(12/2~3 위지유·htt099·박민아). 입장권 문제일 때만
+     잠깐 알려 주고 포털로 보낸다(replace — 뒤로 가기로 이 화면에 안 돌아오게). 연결 실패·로그인 실패는 그대로 둔다. */
+  const ticketGone = failed === "입장권틀림" || failed === "입장권없음";
+  useEffect(() => {
+    if (!ticketGone) return;
+    const t = setTimeout(() => location.replace(STUDENT_PORTAL), 2000);
+    return () => clearTimeout(t);
+  }, [ticketGone]);
+  if (ticketGone) return (
+    <div className="wrap" style={{ display:"flex", alignItems:"center", justifyContent:"center", padding:20 }}>
+      <div style={{ width:"100%", maxWidth:360, textAlign:"center" }}>
+        <div style={{ fontSize:32, fontWeight:800, color:"var(--navy)", letterSpacing:"-0.02em" }}>트리톡</div>
+        <div className="card" style={{ padding:"22px 18px", marginTop:24 }}>
+          <div style={{ fontSize:17, fontWeight:800, color:"var(--navy)", lineHeight:1.5 }}>오래 열어 둔 창이에요.</div>
+          <div className="muted" style={{ marginTop:8, lineHeight:1.6 }}>학생 포털로 데려다줄게요.<br/>포털에서 트리톡을 다시 눌러 주세요.</div>
+          <div style={{height:16}} />
+          <a className="btn full" href={STUDENT_PORTAL} style={{ display:"block", textDecoration:"none", textAlign:"center" }}>지금 바로 가기</a>
+        </div>
+      </div>
+    </div>
+  );
   return (
     <div className="wrap" style={{ display:"flex", alignItems:"center", justifyContent:"center", padding:20 }}>
       <div style={{ width:"100%", maxWidth:360, textAlign:"center" }}>

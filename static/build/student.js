@@ -715,7 +715,7 @@ function isKin() {
 function kinTitle(t) {
   return isKin() ? String(t || "").replace(/권말\s*진급\s*시험|진급\s*시험|시험/g, "책 마무리") : t;
 }
-var PHONICS_BOOK = /^LV1 (\d권|사이트워즈)$/; // LV1 = 파닉스(1권 알파벳, 2권 단모음 …)
+var PHONICS_BOOK = /^(LV1 (\d권|사이트워즈)|사이트워즈 \d권)$/; // LV1 = 파닉스(1권 알파벳, 2권 단모음 …)
 function isPhonics(a) {
   return a.type === "phonics" || a.kind === "phonics" || a.type === "exam" && PHONICS_BOOK.test(a.book || "");
 }
@@ -5393,6 +5393,72 @@ function Login(_ref39) {
 function PortalOnly(_ref41) {
   var failed = _ref41.failed,
     onBattle = _ref41.onBattle;
+  /* ★2026-12-03 원장 "입장권 지나면 바로 포털로": 예전에 열어 둔 트리톡 창을 다시 열면 입장권(15분)이 지나 있어
+     '로그인이 안 됐어요'에서 학생이 버튼을 한 번 더 눌러야 했다(12/2~3 위지유·htt099·박민아). 입장권 문제일 때만
+     잠깐 알려 주고 포털로 보낸다(replace — 뒤로 가기로 이 화면에 안 돌아오게). 연결 실패·로그인 실패는 그대로 둔다. */
+  var ticketGone = failed === "입장권틀림" || failed === "입장권없음";
+  useEffect(function () {
+    if (!ticketGone) return;
+    var t = setTimeout(function () {
+      return location.replace(STUDENT_PORTAL);
+    }, 2000);
+    return function () {
+      return clearTimeout(t);
+    };
+  }, [ticketGone]);
+  if (ticketGone) return /*#__PURE__*/React.createElement("div", {
+    className: "wrap",
+    style: {
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      padding: 20
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      width: "100%",
+      maxWidth: 360,
+      textAlign: "center"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 32,
+      fontWeight: 800,
+      color: "var(--navy)",
+      letterSpacing: "-0.02em"
+    }
+  }, "\uD2B8\uB9AC\uD1A1"), /*#__PURE__*/React.createElement("div", {
+    className: "card",
+    style: {
+      padding: "22px 18px",
+      marginTop: 24
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 17,
+      fontWeight: 800,
+      color: "var(--navy)",
+      lineHeight: 1.5
+    }
+  }, "\uC624\uB798 \uC5F4\uC5B4 \uB454 \uCC3D\uC774\uC5D0\uC694."), /*#__PURE__*/React.createElement("div", {
+    className: "muted",
+    style: {
+      marginTop: 8,
+      lineHeight: 1.6
+    }
+  }, "\uD559\uC0DD \uD3EC\uD138\uB85C \uB370\uB824\uB2E4\uC904\uAC8C\uC694.", /*#__PURE__*/React.createElement("br", null), "\uD3EC\uD138\uC5D0\uC11C \uD2B8\uB9AC\uD1A1\uC744 \uB2E4\uC2DC \uB20C\uB7EC \uC8FC\uC138\uC694."), /*#__PURE__*/React.createElement("div", {
+    style: {
+      height: 16
+    }
+  }), /*#__PURE__*/React.createElement("a", {
+    className: "btn full",
+    href: STUDENT_PORTAL,
+    style: {
+      display: "block",
+      textDecoration: "none",
+      textAlign: "center"
+    }
+  }, "\uC9C0\uAE08 \uBC14\uB85C \uAC00\uAE30"))));
   return /*#__PURE__*/React.createElement("div", {
     className: "wrap",
     style: {
