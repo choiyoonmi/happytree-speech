@@ -1011,9 +1011,14 @@ def make_router(*, data_dir: Path, azure_key, azure_region, run_assessment,
         return FileResponse(p, media_type="audio/mpeg", headers={"Cache-Control": "public, max-age=86400"})
 
     @r.post("/api/phonics/assess")
-    async def assess(text: str = Form(...), audio: UploadFile = File(...)):
+    async def assess(text: str = Form(...), audio: UploadFile = File(...), aid: str = Form(""), sid: str = Form("")):
         if not run_assessment:
             raise HTTPException(503, "채점을 쓸 수 없어요.")
+        # 채점(Azure, 돈 듦)은 과제를 받은 학생만. 교재 QR·시연(?book=)은 로그인 없이 듣기·따라 하기만
+        # (원장 2026-12-02 "듣기만 열기").
+        a = next((x for x in load_db_ro()["assignments"] if x.get("id") == aid), None) if aid and sid else None
+        if not a or a.get("published") is False or (a.get("assignedIds") and str(sid) not in [str(x) for x in a["assignedIds"]]):
+            raise HTTPException(403, "점수는 학원 트리톡에서 로그인하면 나와요.")
         raw = await audio.read()
         if not raw:
             raise HTTPException(400, "녹음이 비어 있어요.")

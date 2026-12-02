@@ -344,7 +344,9 @@ function recButton(box, {maxMs=3500, onDone}){
   return b;
 }
 async function assess(text, blob){
-  const fd = new FormData(); fd.append('text', text); fd.append('audio', blob, 'rec');
+  // 교재 QR·시연(로그인 없음)은 듣기·따라 하기만 — 채점은 과제 받은 학생만(원장 2026-12-02)
+  if(!EMBED) return {ok:false, note:'잘 따라 했어요! 🌟 (점수는 학원 트리톡에서)'};
+  const fd = new FormData(); fd.append('text', text); fd.append('audio', blob, 'rec'); fd.append('aid', AID); fd.append('sid', SID);
   const r = await fetch('/api/phonics/assess',{method:'POST',body:fd});
   if(!r.ok) throw new Error('채점 서버가 바빠요');
   return r.json();
