@@ -722,9 +722,9 @@ def _audio_table():
         t[f"dg-{k}"] = f'<prosody rate="-25%">{_ph(ipa, k)}</prosody>'
     for w in SIGHT_WORDS:
         t[f"word-{w[0]}"] = f'<prosody rate="-10%">{w[0]}</prosody>'
-    for d in SIGHT_DAYS:
+    for d in SIGHT_DAYS:   # 사이트워즈 문장은 더 천천히(원장 2026-12-02 "문장 말하는 속도 늦춰줘", -20% → -35%)
         for x in d["sents"]:
-            t[f"sent-{x['id']}"] = f'<prosody rate="-20%">{x["en"]}</prosody>'
+            t[f"sent-{x['id']}"] = f'<prosody rate="-35%">{x["en"]}</prosody>'
     for w in DIPH_WORDS:
         t[f"word-{w[0]}"] = f'<prosody rate="-10%">{w[0]}</prosody>'
     for d in DIPH:
