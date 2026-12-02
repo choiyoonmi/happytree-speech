@@ -739,6 +739,9 @@ def _audio_table():
         t[f"dv-{k}"] = f'<prosody rate="-25%">{_ph(ipa, k)}</prosody>'
     # wind 는 혼자 두면 '와인드(감다)'로 읽힐 수 있다 → 바람(윈드)으로 못 박는다
     t["word-wind"] = f'<prosody rate="-10%">{_ph("wɪnd", "wind")}</prosody>'
+    # a·an 은 혼자 두면 '에이'·'앤'으로 읽는다 → 선생님이 가르치는 약한 소리 '어'·'언'으로(원장 2026-12-02)
+    t["word-a"] = f'<prosody rate="-10%">{_ph("ə", "a")}</prosody>'
+    t["word-an"] = f'<prosody rate="-10%">{_ph("ən", "an")}</prosody>'
     for i, ok in enumerate(["Great job!", "Good try!"]):
         t[f"fb-{i}"] = ok
     return t
