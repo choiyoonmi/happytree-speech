@@ -71,8 +71,9 @@ const E = s => String(s==null?'':s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt
       const [list, subs] = await Promise.all([
         fetch('/api/assignments?student='+encodeURIComponent(SID)).then(r=>r.json()),
         fetch('/api/student-submissions/'+encodeURIComponent(SID)).then(r=>r.json())]);
-      list.filter(a=>/^LV1 (\d권|사이트워즈)$/.test(a.book||'')).forEach(a=>{
-        const bk = a.book==='LV1 사이트워즈' ? 's' : a.book.match(/(\d)권/)[1];   // 'LV1' 의 1 이 아니라 'n권' 의 n
+      list.filter(a=>/^(LV1 (\d권|사이트워즈)|사이트워즈 \d권)$/.test(a.book||'')).forEach(a=>{
+        // 사이트워즈 단독 코스 1~4권(2026-12-02) = 's1'~'s4', 옛 LV1 사이트워즈(79세트) = 's'
+        const bk = a.book==='LV1 사이트워즈' ? 's' : /^사이트워즈/.test(a.book) ? 's'+a.book.match(/(\d)권/)[1] : a.book.match(/(\d)권/)[1];   // 'LV1' 의 1 이 아니라 'n권' 의 n
         const day = a.type==='exam' ? 'exam' : +(((a.title||'').match(/Day\s*0*(\d+)/)||[])[1]||0);
         const k = bk+'|'+day, st = (subs[a.id]||{}).status;
         if(st==='submitted'||st==='reviewed') done[k] = (done[k]||0)+1;
@@ -92,15 +93,25 @@ const E = s => String(s==null?'':s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt
   const dayEmoji = (bk, d) => d.kind && d.kind!=='unit' ? KIND_E[d.kind] : bk==1 ? C.letters[d.letters[0]].words[0][2] : bk==='s' ? '👀' : (d.families[0].words[0][2]);
   const daysOf = bk => bk==1 ? C.days : BOOKS[bk].days;
   const cell = (bk, d) => ({bk, day:d.day, key:bk+'|'+d.day, e:dayEmoji(bk,d), t:`${bk==='s'?'사이트워즈 '+d.day+'세트':'Day '+d.day} · ${dayLabel(bk,d)}`, rep:REP[TRACK][bk]});
-  const exam = (bk, t) => ({bk, day:'exam', key:bk+'|exam', e:bk==='s'?'🏅':bk==6?'🎓':KIN?'🎉':'🎯', t:kinT(t), rep:1, exam:true});
-  const sightRange = (a,b) => C.sight.days.filter(d=>d.day>=a && d.day<=b).map(d=>Object.assign(cell('s',d),{sight:true}));
+  const exam = (bk, t) => ({bk, day:'exam', key:bk+'|exam', e:/^s/.test(bk)?'🏅':bk==6?'🎓':KIN?'🎉':'🎯', t:kinT(t), rep:1, exam:true});
+  // 사이트워즈: 교재와 같은 「사이트워즈 N권」 유닛(유닛 하나 = 옛 세트 둘)으로 보여 준다(원장 2026-12-02 "과정 지도에도 사이트워즈").
+  // 옛 LV1 사이트워즈 세트로 공부한 아이는 그 유닛의 두 세트를 다 하면 같은 칸이 채워지고, 아직 안 끝낸 세트 과제가 있으면 그걸 연다.
+  const sightBook = n => { const B = (C.sightc||[])[n-1]; if(!B) return [];
+    const cells = B.days.map(u=>{ const k='s'+n+'|'+u.day, old = u.sets.map(x=>'s|'+x);
+      done[k] = Math.max(done[k]||0, Math.min(...old.map(o=>done[o]||0)));
+      if(!open[k]){ const o = old.find(o=>!done[o] && open[o]); if(o) open[k] = open[o]; }
+      return {bk:'s'+n, day:u.day, key:k, e:'👀', sight:true, rep:REP[TRACK].s,
+              t:`사이트워즈 ${n}권 Unit ${String(u.day).padStart(2,'0')} · ${u.words.slice(0,4).map(w=>w[0]).join(' · ')} …`}; });
+    if(n===4 && done['s|exam']) done['s4|exam'] = Math.max(done['s4|exam']||0, done['s|exam']);
+    if(n===4 && !open['s4|exam'] && open['s|exam']) open['s4|exam'] = open['s|exam'];
+    return [...cells, Object.assign(exam('s'+n, `사이트워즈 ${n}권 마무리 시험`), {sight:true})]; };
   const PLAN = [
     {m:'1달', title:'알파벳', cells:[...C.days.map(d=>cell(1,d)), exam(1,'알파벳 진급시험')]},
     {m:'2달', title:'단모음', cells:[...C.short.days.map(d=>cell(2,d)), exam(2,'단모음 진급시험')]},
-    {m:'3~4달', title:'장모음 · 사이트워즈 시작', cells:[...C.long.days.map(d=>cell(3,d)), exam(3,'장모음 진급시험'), ...sightRange(1,20)]},
-    {m:'5~6달', title:'이중자음', cells:[...C.cons.days.map(d=>cell(4,d)), exam(4,'이중자음 진급시험'), ...sightRange(21,40)]},
-    {m:'7~8달', title:'이중모음', cells:[...C.diph.days.map(d=>cell(5,d)), exam(5,'이중모음 진급시험'), ...sightRange(41,60)]},
-    {m:'9~10달', title:'총복습 · 사이트워즈 마무리', cells:[...C.rev.days.map(d=>cell(6,d)), exam(6,'LV1 파닉스 졸업 시험'), ...sightRange(61,79), exam('s','사이트워즈 마무리 시험')]},
+    {m:'3~4달', title:'장모음 · 사이트워즈 1권', cells:[...C.long.days.map(d=>cell(3,d)), exam(3,'장모음 진급시험'), ...sightBook(1)]},
+    {m:'5~6달', title:'이중자음 · 사이트워즈 2권', cells:[...C.cons.days.map(d=>cell(4,d)), exam(4,'이중자음 진급시험'), ...sightBook(2)]},
+    {m:'7~8달', title:'이중모음 · 사이트워즈 3권', cells:[...C.diph.days.map(d=>cell(5,d)), exam(5,'이중모음 진급시험'), ...sightBook(3)]},
+    {m:'9~10달', title:'총복습 · 사이트워즈 4권', cells:[...C.rev.days.map(d=>cell(6,d)), exam(6,'LV1 파닉스 졸업 시험'), ...sightBook(4)]},
   ];
   const all = PLAN.flatMap(p=>p.cells), total = all.reduce((n,c)=>n+c.rep,0);
   const got = c => Math.min(done[c.key]||0, c.rep);
@@ -115,7 +126,7 @@ const E = s => String(s==null?'':s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt
       <div class="today-h">📅 오늘의 학습 <small>10달 과정 ${finished} / ${total}회</small></div>
       <div class="bar"><i style="width:${Math.round(finished/total*100)}%"></i></div>
       <div class="today"><div class="s">오늘의 학습</div><div class="e">${next.e}</div>
-        <div class="t ${next.bk==='s'?'en':''}">${E(next.t)}</div>
+        <div class="t ${/^s/.test(next.bk)?'en':''}">${E(next.t)}</div>
         <div class="s">${E(PLAN.find(p=>p.cells.includes(next)).m)} · ${E(PLAN.find(p=>p.cells.includes(next)).title)}</div>
         ${href(next) ? `<a class="go" href="${href(next)}">시작하기 ▶</a>` : `<div class="s" style="margin-top:8px">${KIN?'선생님이 열어 주면 시작해요':'선생님이 시험을 열어 주면 시작해요'}</div>`}</div>
     </div>
