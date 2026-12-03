@@ -1692,6 +1692,8 @@ def get_assignments(request: Request):
     if sid and not admin:
         rows = [a for a in rows
                 if (not a.get("assignedIds")) or sid in [str(x) for x in a["assignedIds"]]]
+    if not admin:
+        return _hide_assignees(_light_assignments(rows), sid)
     if cache_key:
         body = json.dumps(_light_assignments(rows), ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         if _ASG_CACHE["file"] != file_key:
@@ -1761,12 +1763,29 @@ def _light_assignments(lst):
     return out
 
 
+def _hide_assignees(lst, sid=""):
+    """★2026-12-03 원장 "막아 줘": 관리자 열쇠 없이 /api/assignments 를 부르면 과제마다 배정된
+    학생 아이디 목록(assignedIds)·반(assignedClasses)이 그대로 나갔다(전체 1,873개 — 학생 비번=아이디).
+    관리자가 아니면 배정 목록을 지운다. 학생 화면(mine)은 '나한테 배정됐나'만 보면 되므로 [sid] 만 남긴다.
+    과제 내용(items 등)은 회화 서버(happytree-talk)·음성 서버(tt-voice)가 열쇠 없이 쓰므로 그대로 둔다."""
+    out = []
+    for a in lst:
+        b = dict(a)
+        ids = [str(x) for x in (b.get("assignedIds") or [])]
+        b["assignedIds"] = [sid] if (sid and sid in ids) else []
+        b["assignedClasses"] = []
+        out.append(b)
+    return out
+
+
 @app.get("/api/assignment/{assignment_id}")
 def get_one_assignment(assignment_id: str, request: Request):
     """과제 하나 전체(시험 문제은행 포함) — 시험 응시 화면에서만 호출."""
     a = next((x for x in load_db_ro()["assignments"] if x.get("id") == assignment_id), None)
     if not a:
         raise HTTPException(404, "과제를 찾을 수 없어요.")
+    if not is_admin(request):
+        return _hide_assignees([a])[0]
     return a
 
 
