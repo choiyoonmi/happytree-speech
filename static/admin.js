@@ -5525,11 +5525,17 @@ function gradeBooks(assignments) {
   return Object.values(books).map(b => ({
     ...b,
     days: Object.keys(b.days).map(Number).sort((x, y) => x - y).map(n => {
-      const all = b.days[n];
-      const whole = all.filter(a => !pieceOf(a)).sort((x, y) => y.items.length - x.items.length)[0];
+      /* ★어느 사본을 쓰나(2026-12-04, "단어급수책과 앱 단어가 안 맞는다"): 책을 다시 짠 뒤 지난 과제는 녹음 기록 때문에
+         옛 단어로 남겨 뒀다. 예전엔 단어 많은 사본을 아무거나 골라 그 옛 단어로 시험지가 나왔다.
+         → 보관함 원본(published:false)을 먼저, 없으면 마감일이 가장 늦은(=가장 최근에 고친) 사본을 쓴다. */
+      const rank = (a) => (a.published === false ? "9999-99-99" : (a.dueDate || "0000-00-00"));
+      const all = b.days[n].slice().sort((x, y) => rank(y).localeCompare(rank(x)) || y.items.length - x.items.length);
+      const whole = all.filter(a => !pieceOf(a))[0];
       const parts = {};
       all.filter(pieceOf).forEach(a => { parts[pieceOf(a)] = parts[pieceOf(a)] || a; });
-      const src = whole ? [whole] : Object.keys(parts).map(Number).sort((x, y) => x - y).map(k => parts[k]);
+      const partRank = Object.values(parts).map(rank).sort()[0] || "";
+      const useParts = Object.keys(parts).length && (!whole || partRank > rank(whole));
+      const src = !useParts ? [whole] : Object.keys(parts).map(Number).sort((x, y) => x - y).map(k => parts[k]);
       const title = src[0].title.replace(/\s*\(\d+\/\d+\)\s*$/, "").replace(/\s*\(\d+일차\)/, "");
       const words = [];
       src.forEach(a => a.items.forEach((w, i) => words.push({ no: words.length + 1, word: w, kor: (a.meanings && a.meanings[i]) || "" })));
