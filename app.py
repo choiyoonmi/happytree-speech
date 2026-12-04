@@ -2813,10 +2813,40 @@ def _apply_patch(a, payload):
             a[k] = _open_due(v) if v else None   # 토·일·휴무일에 놓이면 다음 평일로
         elif k == "published":
             a[k] = bool(v)
-        elif k in ("assignedIds", "assignedClasses", "items", "meanings", "exampleAudio"):
+        elif k in ("assignedIds", "assignedClasses", "items", "meanings", "exampleAudio", "examples", "exampleKo"):
+            # ★examples·exampleKo 도 목록(2026-12-04). 전엔 else 로 떨어져 "['Look up!', ...]" 글자 한 줄이 됐다.
             a[k] = v if isinstance(v, list) else []
+        elif k == "spellDecoys":
+            a[k] = v
         else:
             a[k] = str(v).strip()
+
+
+# ── 과제마다 다른 내용으로 한 번에 고치기 (2026-12-04, "단어급수 책과 앱 단어가 안 맞는다") ──
+# 단어급수 교재를 9/29 에 다시 짰는데 트리톡에는 9/8 옛 순서가 남아 있었다. 과제 수백 개를 각각 다른
+# 단어로 바꿔야 하는데 PATCH 하나마다 db 를 통째로 읽고·쓰므로(아래 patch-many 주석) 한 번 읽고 한 번 저장한다.
+# body = {"patches": [{"id": ..., "changes": {...}}, ...]} · 고칠 수 있는 칸은 PATCH 와 같다(dueDate 제외).
+@app.post("/api/assignments/patch-each", dependencies=ADMIN_ONLY)
+def patch_each_assignments(request: Request, payload: dict = Body(...)):
+    want = {}
+    for p in payload.get("patches") or []:
+        ch = {k: v for k, v in (p.get("changes") or {}).items() if k in _PATCH_ALLOWED and k != "dueDate"}
+        if p.get("id") and ch:
+            want[str(p["id"])] = ch
+    if not want:
+        raise HTTPException(400, "고칠 과제가 없어요.")
+    ac = academy_of(request)
+    with _lock:
+        db = load_db()
+        n = 0
+        for a in db["assignments"]:
+            if a["id"] in want and academy_of_student(a) == ac:
+                _apply_patch(a, want[a["id"]]); n += 1
+        if n:
+            _sync_exam_dates(db)
+            save_db(db)
+    _audit("과제 내용 일괄 고침", n)
+    return {"changed": n}
 
 
 # ── 여러 과제 한 번에 고치기 (2026-10-22, 원장 "김응진 녹음방식 2회로 바꾸는데 '변경 중'에서 멈춤") ──
