@@ -1142,15 +1142,32 @@ def _group_ac_ok(db, group, ac) -> bool:
     return any(str(s.get("className") or "") == group or str(s.get("id") or "") == group for s in studs)
 
 
+# ★반 요일(classDays)·반 수업 없는 날(classOffDays)은 학원마다 따로 칸을 쓴다(2026-12-09 원장 "같은 이름 반도 학원별로,
+#   절대 섞이면 안 돼"). 본원은 옛 열쇠(반 이름) 그대로, 다른 학원은 '학원::반 이름'. 읽는 곳·쓰는 곳 모두 _cd_key 를 거친다.
+_CD_SEP = "::"
+
+
+def _cd_key(ac, group) -> str:
+    group = str(group or "")
+    ac = str(ac or ACADEMY_DEFAULT)
+    return group if ac == ACADEMY_DEFAULT else ac + _CD_SEP + group
+
+
+def _cd_mine(table, ac) -> dict:
+    """그 학원 칸만 반 이름으로 돌려준다. 본원에는 '학원::' 붙은 남의 칸을 절대 안 보여 준다."""
+    table = table or {}
+    if str(ac or ACADEMY_DEFAULT) == ACADEMY_DEFAULT:
+        return {g: v for g, v in table.items() if _CD_SEP not in g}
+    pre = ac + _CD_SEP
+    return {g[len(pre):]: v for g, v in table.items() if g.startswith(pre)}
+
+
 def _group_guard(db, group, ac):
-    """반 요일·수업 없는 날 쓰기 전 검사. 다른 학원은 자기 반만, 본원은 남의 학원에만 있는 반은 못 건드린다."""
-    if ac != ACADEMY_DEFAULT:
-        ok = _group_ac_ok(db, group, ac)
-    else:
-        others = {academy_of_student(s) for s in db.get("students", [])
-                  if str(s.get("className") or "") == group or str(s.get("id") or "") == group}
-        ok = (not others) or (ACADEMY_DEFAULT in others)
-    if not ok:
+    """반 요일·수업 없는 날 쓰기 전 검사. 칸이 학원마다 따로라 남의 학원 반엔 원래 안 닿지만,
+    다른 학원은 자기 학원에 있는 반·학생만 정할 수 있게 한 번 더 막는다."""
+    if _CD_SEP in str(group):
+        raise HTTPException(400, "반 이름에 :: 는 쓸 수 없어요.")
+    if ac != ACADEMY_DEFAULT and not _group_ac_ok(db, group, ac):
         raise HTTPException(404, "우리 학원 반이 아니에요.")
 
 
@@ -1460,6 +1477,46 @@ def _fix_class_names_on_boot():
                       ", ".join("%s %s->%s" % c for c in changed[:5])))
     except Exception as e:
         print("[반이름] 정리 실패(넘어감): %s" % e)
+
+
+@app.on_event("startup")
+def _split_class_settings_on_boot():
+    """★반 요일·반 수업 없는 날을 학원별 칸으로 옮긴다(2026-12-09, 여러 번 돌아도 안전).
+    예전엔 반 이름 하나가 열쇠라, 다른 학원이 정한 값도 반 이름 그대로 들어가 있을 수 있다.
+    - 그 반(또는 학생 아이디)이 다른 학원에만 있으면 → '학원::반'으로 옮기고 옛 칸은 지운다(본원이 안 물려받게).
+    - 본원과 다른 학원 둘 다에 있으면 → 옛 칸은 본원 것으로 두고, 다른 학원 칸에 같은 값을 복사(그 학원이 쓰던 값 유지).
+    - 아무 학원 명단에도 없으면 본원 옛 기록으로 둔다."""
+    try:
+        with _lock:
+            db = load_db()
+            if db.get("classSettingsSplit"):
+                return      # ★딱 한 번만 — 다시 돌면 다른 학원이 지운 칸에 본원 값이 도로 복사될 수 있다
+            db["classSettingsSplit"] = _now_kr()
+            owners = {}
+            for s in db.get("students", []):
+                a = academy_of_student(s)
+                for g in (str(s.get("className") or ""), str(s.get("id") or "")):
+                    if g:
+                        owners.setdefault(g, set()).add(a)
+            moved = []
+            for name in ("classDays", "classOffDays"):
+                table = db.get(name) or {}
+                for g in [k for k in list(table) if _CD_SEP not in k]:
+                    acs = owners.get(g) or set()
+                    others = sorted(a for a in acs if a != ACADEMY_DEFAULT)
+                    if not others:
+                        continue
+                    for a in others:
+                        table.setdefault(_cd_key(a, g), table[g])
+                    if ACADEMY_DEFAULT not in acs:
+                        table.pop(g, None)
+                        moved.append(f"{name}:{g}→{'/'.join(others)}")
+                    else:
+                        moved.append(f"{name}:{g}(본원+{'/'.join(others)} 복사)")
+            save_db(db)     # 옮긴 게 없어도 '했음' 표시는 남긴다
+            print("[반설정 학원별] %d건: %s" % (len(moved), ", ".join(moved[:10]) or "옮길 것 없음"))
+    except Exception as e:
+        print("[반설정 학원별] 옮기기 실패(넘어감): %s" % e)
 
 
 @app.on_event("startup")
@@ -2246,7 +2303,7 @@ def _student_days(db, sid, tasks):
     전에는 그 교재 과제가 놓인 요일만 보고 짐작해서, 월~목에만 과제가 있던 달이면
     금요일을 수업 없는 날로 여겨 10/16(금) 대신 10/19(월)로 밀었다. 화면 달력과도 어긋났다."""
     st = next((x for x in db.get("students", []) if x.get("id") == sid), None) or {}
-    cd = (db.get("classDays") or {}).get(st.get("className") or "")
+    cd = (db.get("classDays") or {}).get(_cd_key(academy_of_student(st), st.get("className") or ""))
     return [int(x) for x in cd] if cd else _book_pattern(tasks)
 
 
@@ -3208,15 +3265,10 @@ def _pdate(s):
 def get_class_days(request: Request):
     """반마다 수업하는 요일(일=0…토=6). 원장 2026-09-23: 요일은 교재가 아니라 반마다 다르다.
     한 번 정해 두면 그 반의 모든 교재에서 그대로 쓴다(다시 고치기 전까지).
-    offDays = 반마다 따로 정한 '수업 없는 날'(날짜). ★내 학원 반(학생 아이디)만 보여 준다."""
+    offDays = 반마다 따로 정한 '수업 없는 날'(날짜). ★내 학원 칸만 보여 준다(_cd_key)."""
     db = load_db_ro()
     ac = academy_of(request)
-    days = db.get("classDays") or {}
-    offs = db.get("classOffDays") or {}
-    if ac != ACADEMY_DEFAULT:
-        days = {g: v for g, v in days.items() if _group_ac_ok(db, g, ac)}
-        offs = {g: v for g, v in offs.items() if _group_ac_ok(db, g, ac)}
-    return {"ok": True, "days": days, "offDays": offs}
+    return {"ok": True, "days": _cd_mine(db.get("classDays"), ac), "offDays": _cd_mine(db.get("classOffDays"), ac)}
 
 
 @app.post("/api/class-offdays", dependencies=ADMIN_ONLY)
@@ -3233,24 +3285,25 @@ def set_class_offday(request: Request, payload: dict = Body(...)):
         db = load_db()
         _group_guard(db, group, ac)
         od = db.setdefault("classOffDays", {})
-        cur = set(od.get(group) or [])
+        key = _cd_key(ac, group)
+        cur = set(od.get(key) or [])
         (cur.add if off else cur.discard)(date)
         if cur:
-            od[group] = sorted(cur)
+            od[key] = sorted(cur)
         else:
-            od.pop(group, None)
+            od.pop(key, None)
         save_db(db)
     return {"ok": True, "group": group, "offDays": sorted(cur)}
 
 
-def _off_for_group(db, group):
-    """학원 휴무일 + 그 반의 수업 없는 날."""
-    return set(get_closed_days()) | set(((db.get("classOffDays") or {}).get(str(group or "")) or []))
+def _off_for_group(db, group, ac):
+    """학원 휴무일 + 그 학원 그 반의 수업 없는 날. ★학원을 꼭 받는다 — 같은 반 이름이 다른 학원에도 있을 수 있다."""
+    return set(get_closed_days()) | set(((db.get("classOffDays") or {}).get(_cd_key(ac, group)) or []))
 
 
 def _off_for_student(db, sid):
     st = next((x for x in db.get("students", []) if x.get("id") == sid), None) or {}
-    return _off_for_group(db, st.get("className") or "")
+    return _off_for_group(db, st.get("className") or "", academy_of_student(st))
 
 
 @app.post("/api/class-days", dependencies=ADMIN_ONLY)
@@ -3268,10 +3321,11 @@ def set_class_days(request: Request, payload: dict = Body(...)):
         db = load_db()
         _group_guard(db, group, ac)
         cd = db.setdefault("classDays", {})
+        key = _cd_key(ac, group)
         if wd:
-            cd[group] = wd
+            cd[key] = wd
         else:
-            cd.pop(group, None)     # 전부 끄면 '안 정함'으로 되돌린다
+            cd.pop(key, None)     # 전부 끄면 '안 정함'으로 되돌린다
         save_db(db)
     return {"ok": True, "group": group, "weekdays": wd}
 
@@ -3444,7 +3498,7 @@ def reschedule(request: Request, payload: dict = Body(...)):
                 raise HTTPException(400, "시작일을 입력해주세요.")
             # python: 월=0 → js: 일=0 이므로 변환
             js_wd = set(int(w) for w in weekdays)
-            off = _off_for_group(db, payload.get("group"))   # 토·일·휴무일·그 반 수업 없는 날에는 안 놓는다
+            off = _off_for_group(db, payload.get("group"), ac)   # 토·일·휴무일·그 반 수업 없는 날에는 안 놓는다
             cur = parse(start)
             assigned = 0
             guard = 0
@@ -3465,7 +3519,7 @@ def reschedule(request: Request, payload: dict = Body(...)):
             src = next((a for a in targets if a["id"] == dragged), None)
             if not src or not src.get("dueDate"):
                 raise HTTPException(400, "옮길 과제를 찾을 수 없어요.")
-            ok = _allowed_fn(payload.get("weekdays") or [1, 2, 3, 4, 5], _off_for_group(db, payload.get("group")))
+            ok = _allowed_fn(payload.get("weekdays") or [1, 2, 3, 4, 5], _off_for_group(db, payload.get("group"), ac))
             k = _steps_between(_pdate(src["dueDate"]), _pdate(to), ok)
             for a in targets:
                 if a is src:
