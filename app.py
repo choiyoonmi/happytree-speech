@@ -1110,6 +1110,55 @@ def only_academy(rows, ac):
     return [r for r in (rows or []) if academy_of_student(r) == ac]
 
 
+# ── 학원 분리 마저 막기(2026-12-09, 원장 "응, 막아 줘") ──────────────────────────
+# 다른 학원 선생님도 /api/login/teacher 로 관리자 화면에 들어오는데, 몇 관리자 경로가 학원을 안 봤다
+# (전체 백업·되돌리기, 단어·시험·현황 전체 보기, 교재 정리, 일정 조정·되돌리기, 반 요일, 휴무 밀기, 예시 음원).
+def _home_only(request: Request):
+    """학원 구분이 없는 기능(전체 백업·되돌리기·저장소 관리 등)은 본원(해피트리) 선생님만."""
+    if academy_of(request) != ACADEMY_DEFAULT:
+        raise HTTPException(403, "이 기능은 학원별로 나뉘어 있지 않아 쓸 수 없어요.")
+
+
+def _sid_filter(ac):
+    """학생 아이디가 이 학원 선생님에게 보여도 되는가. 다른 학원은 명단에 있는 자기 학생만,
+    본원은 예전처럼 다 보되(명단에서 빠진 옛 학생·test 기록 포함) 다른 학원 학생만 뺀다."""
+    studs = load_db_ro().get("students", [])
+    if ac == ACADEMY_DEFAULT:
+        other = {str(s.get("id")) for s in studs if s.get("id") and academy_of_student(s) != ac}
+        return lambda sid: str(sid) not in other
+    mine = {str(s.get("id")) for s in only_academy(studs, ac) if s.get("id")}
+    return lambda sid: str(sid) in mine
+
+
+def _req_ac() -> str:
+    """지금 요청한 선생님의 학원(요청 밖에서 부르면 본원)."""
+    r = _REQ.get()
+    return academy_of(r) if r is not None else ACADEMY_DEFAULT
+
+
+def _group_ac_ok(db, group, ac) -> bool:
+    """반 이름(또는 학생 아이디)이 이 학원 것인가 — 반 요일·수업 없는 날은 반 이름으로만 저장돼 있다."""
+    studs = only_academy(db.get("students", []), ac)
+    return any(str(s.get("className") or "") == group or str(s.get("id") or "") == group for s in studs)
+
+
+def _group_guard(db, group, ac):
+    """반 요일·수업 없는 날 쓰기 전 검사. 다른 학원은 자기 반만, 본원은 남의 학원에만 있는 반은 못 건드린다."""
+    if ac != ACADEMY_DEFAULT:
+        ok = _group_ac_ok(db, group, ac)
+    else:
+        others = {academy_of_student(s) for s in db.get("students", [])
+                  if str(s.get("className") or "") == group or str(s.get("id") or "") == group}
+        ok = (not others) or (ACADEMY_DEFAULT in others)
+    if not ok:
+        raise HTTPException(404, "우리 학원 반이 아니에요.")
+
+
+def _assign_ac_ok(db, assignment_id, ac) -> bool:
+    a = next((x for x in db.get("assignments", []) if x.get("id") == assignment_id), None)
+    return a is not None and academy_of_student(a) == ac
+
+
 def is_admin(request: Request) -> bool:
     got = _admin_got(request)
     if not got:
@@ -1438,8 +1487,9 @@ def _mirror_sync_on_boot():
 
 
 @app.get("/api/admin/store-status", dependencies=ADMIN_ONLY)
-def store_status(pw: str = ""):
+def store_status(request: Request, pw: str = ""):
     """지금 저장소가 어느 모드인지, 디스크에 학생 몇 명분이 있는지."""
+    _home_only(request)
     # 비밀번호 검사는 require_admin(ADMIN_ONLY) 이 이미 했다. ?pw= 도 거기서 받는다.
     counts = {}
     for kind, d in _store_sources():
@@ -1449,7 +1499,7 @@ def store_status(pw: str = ""):
 
 
 @app.post("/api/admin/store-backfill", dependencies=ADMIN_ONLY)
-def store_backfill(payload: dict = Body(...)):
+def store_backfill(request: Request, payload: dict = Body(...)):
     """디스크에 있는 옛 기록을 D1 로 한 번에 올린다 (일회성).
 
     쓰는 법: TT_STORE=mirror 로 배포한 뒤 딱 한 번 부른다.
@@ -1459,6 +1509,7 @@ def store_backfill(payload: dict = Body(...)):
     ★TT_STORE=d1 로 전환한 뒤에는 부르지 마라 — 그때부터는 D1 이 원본이다.
     """
     # 비밀번호 검사는 require_admin(ADMIN_ONLY) 이 이미 했다.
+    _home_only(request)
     if store.MODE == "d1":
         raise HTTPException(400, "이미 D1 이 원본이다. 백필을 돌리면 최신 기록을 옛 파일로 덮는다.")
 
@@ -2113,7 +2164,7 @@ def dedupe_book(request: Request, payload: dict = Body(...)):
 
 
 @app.post("/api/students/{sid}/clean-books", dependencies=ADMIN_ONLY)
-def clean_student_books(sid: str, payload: dict = Body(...)):
+def clean_student_books(sid: str, request: Request, payload: dict = Body(...)):
     """한 학생의 교재 정리.
     body {keep: '책이름'}  → 그 책만 남기고 이 학생이 받는 나머지 책을 뺌
     body {remove: ['책1','책2']} → 지정한 책만 뺌
@@ -2125,12 +2176,16 @@ def clean_student_books(sid: str, payload: dict = Body(...)):
     unassigned = 0
     deleted = 0
     converted = 0
+    ac = academy_of(request)
     with _lock:
         db = load_db()
-        all_ids = [s.get("id") for s in db.get("students", []) if s.get("id")]
+        # ★내 학원 학생·과제만(2026-12-09). 전엔 남의 학원 과제까지 훑어 '전체 배정'을 바꿀 수 있었다.
+        all_ids = [s.get("id") for s in only_academy(db.get("students", []), ac) if s.get("id")]
+        if sid not in all_ids:
+            raise HTTPException(404, "학생을 찾을 수 없어요.")
         remaining, gone = [], set()
         for a in db["assignments"]:
-            if a.get("published") is False:      # 보관함은 건드리지 않음
+            if academy_of_student(a) != ac or a.get("published") is False:      # 남의 학원 것·보관함은 건드리지 않음
                 remaining.append(a)
                 continue
             ids = a.get("assignedIds") or []
@@ -2730,12 +2785,15 @@ def student_book_pieces(sid: str, request: Request, payload: dict = Body(...)):
 
 
 @app.post("/api/assignments/fill-meanings", dependencies=ADMIN_ONLY)
-async def fill_assignment_meanings():
-    """기존 과제에서 비어 있는 한글 뜻만 자동 번역해 채운다."""
+async def fill_assignment_meanings(request: Request):
+    """기존 과제에서 비어 있는 한글 뜻만 자동 번역해 채운다(내 학원 과제만)."""
+    ac = academy_of(request)
     with _lock:
         db = load_db()
         missing = []
         for a in db["assignments"]:
+            if academy_of_student(a) != ac:
+                continue
             meanings = a.get("meanings") or []
             for idx, text in enumerate(a.get("items") or []):
                 meaning = meanings[idx] if idx < len(meanings) else ""
@@ -2977,7 +3035,7 @@ def _hist_push(db, op, changes):
         return
     import uuid
     h = db.setdefault("scheduleHistory", [])
-    h.append({"id": uuid.uuid4().hex[:10], "op": op, "at": _now_kr(), "who": _who(),
+    h.append({"id": uuid.uuid4().hex[:10], "op": op, "at": _now_kr(), "who": _who(), "ac": _req_ac(),
               "n": len(changes), "changes": changes})
     _audit(op, len(changes))
     del h[:-SCHEDULE_HISTORY_MAX]
@@ -3005,7 +3063,7 @@ def _hist_push_snap(db, op, before, n=None):
         return
     import uuid
     h = db.setdefault("scheduleHistory", [])
-    h.append({"id": uuid.uuid4().hex[:10], "op": op, "at": _now_kr(), "who": _who(), "n": n or len(diff), "snap": diff})
+    h.append({"id": uuid.uuid4().hex[:10], "op": op, "at": _now_kr(), "who": _who(), "ac": _req_ac(), "n": n or len(diff), "snap": diff})
     _audit(op, n or len(diff))
     del h[:-SCHEDULE_HISTORY_MAX]
 
@@ -3075,16 +3133,22 @@ def _pdate(s):
 
 
 @app.get("/api/class-days", dependencies=ADMIN_ONLY)
-def get_class_days():
+def get_class_days(request: Request):
     """반마다 수업하는 요일(일=0…토=6). 원장 2026-09-23: 요일은 교재가 아니라 반마다 다르다.
     한 번 정해 두면 그 반의 모든 교재에서 그대로 쓴다(다시 고치기 전까지).
-    offDays = 반마다 따로 정한 '수업 없는 날'(날짜)."""
+    offDays = 반마다 따로 정한 '수업 없는 날'(날짜). ★내 학원 반(학생 아이디)만 보여 준다."""
     db = load_db_ro()
-    return {"ok": True, "days": (db.get("classDays") or {}), "offDays": (db.get("classOffDays") or {})}
+    ac = academy_of(request)
+    days = db.get("classDays") or {}
+    offs = db.get("classOffDays") or {}
+    if ac != ACADEMY_DEFAULT:
+        days = {g: v for g, v in days.items() if _group_ac_ok(db, g, ac)}
+        offs = {g: v for g, v in offs.items() if _group_ac_ok(db, g, ac)}
+    return {"ok": True, "days": days, "offDays": offs}
 
 
 @app.post("/api/class-offdays", dependencies=ADMIN_ONLY)
-def set_class_offday(payload: dict = Body(...)):
+def set_class_offday(request: Request, payload: dict = Body(...)):
     """★달력에서 날짜를 눌러 그 반의 '수업 없는 날'로(원장 2026-10-01 "수업 없는 날 지정을 바로").
     {group, date:'YYYY-MM-DD', off:true|false}. 휴무일(학원 전체)과 달리 그 반에만 적용된다."""
     group = str((payload or {}).get("group") or "").strip()
@@ -3092,8 +3156,10 @@ def set_class_offday(payload: dict = Body(...)):
     if not group or len(date) != 10:
         raise HTTPException(400, "반과 날짜가 필요해요.")
     off = bool((payload or {}).get("off", True))
+    ac = academy_of(request)
     with _lock:
         db = load_db()
+        _group_guard(db, group, ac)
         od = db.setdefault("classOffDays", {})
         cur = set(od.get(group) or [])
         (cur.add if off else cur.discard)(date)
@@ -3116,7 +3182,7 @@ def _off_for_student(db, sid):
 
 
 @app.post("/api/class-days", dependencies=ADMIN_ONLY)
-def set_class_days(payload: dict = Body(...)):
+def set_class_days(request: Request, payload: dict = Body(...)):
     """{group, weekdays:[1,3,5]} — group 은 반 이름(또는 개별 배정 대상)."""
     group = str((payload or {}).get("group") or "").strip()
     if not group:
@@ -3125,8 +3191,10 @@ def set_class_days(payload: dict = Body(...)):
         wd = sorted({int(x) for x in ((payload or {}).get("weekdays") or []) if 0 <= int(x) <= 6})
     except Exception:
         raise HTTPException(400, "요일이 이상해요.")
+    ac = academy_of(request)
     with _lock:
         db = load_db()
+        _group_guard(db, group, ac)
         cd = db.setdefault("classDays", {})
         if wd:
             cd[group] = wd
@@ -3136,20 +3204,26 @@ def set_class_days(payload: dict = Body(...)):
     return {"ok": True, "group": group, "weekdays": wd}
 
 
+def _hist_ac(rec) -> str:
+    return str((rec or {}).get("ac") or ACADEMY_DEFAULT)    # 12/09 전 기록은 전부 본원 것
+
+
 @app.get("/api/schedule-history", dependencies=ADMIN_ONLY)
-def schedule_history():
-    """최근 일정 변경 목록(최신순). 되돌리기 버튼이 쓴다."""
-    h = list(load_db_ro().get("scheduleHistory") or [])
+def schedule_history(request: Request):
+    """최근 일정 변경 목록(최신순). 되돌리기 버튼이 쓴다. ★내 학원 것만."""
+    ac = academy_of(request)
+    h = [x for x in (load_db_ro().get("scheduleHistory") or []) if _hist_ac(x) == ac]
     h.reverse()
     return {"ok": True, "items": [{k: v for k, v in x.items() if k not in ("changes", "snap")} for x in h]}
 
 
 @app.get("/api/schedule-history/{hid}", dependencies=ADMIN_ONLY)
-def schedule_history_detail(hid: str):
+def schedule_history_detail(hid: str, request: Request):
     """★변경 한 건에 무슨 과제가 어떻게 바뀌었는지(읽기 전용, 2026-10-01 배소이 정리 유실 조사).
     snap: 바뀌기 전 모습 vs 지금 모습. changes: 날짜 바뀜(from→to)."""
     db = load_db_ro()
-    rec = next((x for x in (db.get("scheduleHistory") or []) if x.get("id") == hid), None)
+    ac = academy_of(request)
+    rec = next((x for x in (db.get("scheduleHistory") or []) if x.get("id") == hid and _hist_ac(x) == ac), None)
     if not rec:
         raise HTTPException(404, "그 기록을 못 찾았어요.")
     now = {a.get("id"): a for a in db.get("assignments", [])}
@@ -3165,18 +3239,21 @@ def schedule_history_detail(hid: str):
 
 
 @app.post("/api/schedule-undo", dependencies=ADMIN_ONLY)
-def schedule_undo(payload: dict = Body(default=None)):
-    """일정 변경 한 건을 통째로 되돌린다. id 를 안 주면 마지막 것.
-    ★되돌린 것은 이력에서 지운다 — 안 그러면 같은 걸 두 번 되돌려 엉뚱해진다."""
+def schedule_undo(request: Request, payload: dict = Body(default=None)):
+    """일정 변경 한 건을 통째로 되돌린다. id 를 안 주면 (내 학원의) 마지막 것.
+    ★되돌린 것은 이력에서 지운다 — 안 그러면 같은 걸 두 번 되돌려 엉뚱해진다.
+    ★남의 학원 변경은 되돌리지 못한다(2026-12-09)."""
     want = (payload or {}).get("id")
+    ac = academy_of(request)
     with _lock:
         db = load_db()
         h = db.get("scheduleHistory") or []
-        if not h:
+        mine = [i for i, x in enumerate(h) if _hist_ac(x) == ac]
+        if not mine:
             raise HTTPException(400, "되돌릴 변경이 없어요.")
-        idx = len(h) - 1
+        idx = mine[-1]
         if want:
-            idx = next((i for i, x in enumerate(h) if x.get("id") == want), -1)
+            idx = next((i for i in mine if h[i].get("id") == want), -1)
             if idx < 0:
                 raise HTTPException(404, "그 변경 기록을 못 찾았어요.")
         rec = h[idx]
@@ -3235,7 +3312,7 @@ def admin_log(request: Request, limit: int = 300):
 
 
 @app.post("/api/assignments/reschedule", dependencies=ADMIN_ONLY)
-def reschedule(payload: dict = Body(...)):
+def reschedule(request: Request, payload: dict = Body(...)):
     """일정 일괄 조정.
     mode='shift'  : ids 목록의 마감일을 days 만큼 뒤로 미룸
     mode='shift_sessions': ids의 요일 패턴(예: 화·목·금)을 유지하며 sessions 회분만큼 뒤로 미룸
@@ -3252,9 +3329,10 @@ def reschedule(payload: dict = Body(...)):
         y, m, d = map(int, s.split("-"))
         return date(y, m, d)
 
+    ac = academy_of(request)
     with _lock:
         db = load_db()
-        targets = [a for a in db["assignments"] if a["id"] in ids]
+        targets = [a for a in db["assignments"] if a["id"] in ids and academy_of_student(a) == ac]   # ★내 학원 과제만
         # 기존 마감일 순서 유지 (없는 건 뒤로)
         targets.sort(key=lambda a: (a.get("dueDate") is None, a.get("dueDate") or ""))
         _before = {a["id"]: a.get("dueDate") for a in targets}   # 되돌리기용 스냅샷
@@ -3674,8 +3752,10 @@ def _shift_off_days(only_days=None, limit_from=None):
 
 
 @app.post("/api/apply-closed-days", dependencies=ADMIN_ONLY)
-def apply_closed_days(payload: dict = Body(default=None)):
-    """휴무일을 새로 지정한 뒤 지금 바로 밀고 싶을 때. body 없으면 전체 검사."""
+def apply_closed_days(request: Request, payload: dict = Body(default=None)):
+    """휴무일을 새로 지정한 뒤 지금 바로 밀고 싶을 때. body 없으면 전체 검사.
+    ★휴무일·밀기가 아직 학원 구분 없이 전체 과제에 걸리므로 본원만(2026-12-09)."""
+    _home_only(request)
     _CLOSED_CACHE["at"] = 0          # 방금 지정한 휴무일을 즉시 반영하려고 캐시 비움
     days = (payload or {}).get("days")
     return _shift_off_days(only_days=days)
@@ -4152,8 +4232,10 @@ def get_audio(name: str):
 
 
 @app.post("/api/assignments/{assignment_id}/example-audio", dependencies=ADMIN_ONLY)
-async def set_example_audio(assignment_id: str, index: int = Form(...), audio: UploadFile = File(...)):
+async def set_example_audio(assignment_id: str, request: Request, index: int = Form(...), audio: UploadFile = File(...)):
     """과제 한 항목(예: 알파벳)에 선생님 발음/음가 음원 파일을 올려 붙인다."""
+    if not _assign_ac_ok(load_db_ro(), assignment_id, academy_of(request)):
+        raise HTTPException(404, "과제를 찾을 수 없어요.")
     raw = await audio.read()
     if not raw:
         raise HTTPException(400, "빈 오디오 파일이에요.")
@@ -4181,8 +4263,10 @@ async def set_example_audio(assignment_id: str, index: int = Form(...), audio: U
 
 
 @app.post("/api/assignments/{assignment_id}/tts-audio", dependencies=ADMIN_ONLY)
-def gen_tts_audio(assignment_id: str, payload: dict = Body(...)):
+def gen_tts_audio(assignment_id: str, request: Request, payload: dict = Body(...)):
     """적어준 텍스트를 Azure TTS로 음원 생성해 항목에 붙인다. body: {index, text, voice?}"""
+    if not _assign_ac_ok(load_db_ro(), assignment_id, academy_of(request)):
+        raise HTTPException(404, "과제를 찾을 수 없어요.")
     if not AZURE_KEY:
         raise HTTPException(500, "서버에 AZURE_SPEECH_KEY가 없어 음성 생성을 할 수 없어요.")
     index = int(payload.get("index", -1))
@@ -4229,11 +4313,12 @@ def gen_tts_audio(assignment_id: str, payload: dict = Body(...)):
 
 
 @app.delete("/api/assignments/{assignment_id}/example-audio/{index}", dependencies=ADMIN_ONLY)
-def clear_example_audio(assignment_id: str, index: int):
+def clear_example_audio(assignment_id: str, index: int, request: Request):
+    ac = academy_of(request)
     with _lock:
         db = load_db()
         for a in db["assignments"]:
-            if a["id"] == assignment_id and a.get("exampleAudio") and 0 <= index < len(a["exampleAudio"]):
+            if a["id"] == assignment_id and academy_of_student(a) == ac and a.get("exampleAudio") and 0 <= index < len(a["exampleAudio"]):
                 a["exampleAudio"][index] = None
                 save_db(db)
                 return {"ok": True}
@@ -5171,8 +5256,9 @@ def student_report(student_id: str, start: str = "", end: str = ""):
 
 
 @app.get("/api/diag", dependencies=ADMIN_ONLY)
-async def diag():
+async def diag(request: Request):
     """발음평가가 왜 안 되는지 확인하는 진단."""
+    _home_only(request)
     import shutil, subprocess
     out = {
         "azure_key_set": bool(AZURE_KEY),
@@ -5527,9 +5613,10 @@ def get_vocab(student_id: str):
 
 
 @app.get("/api/vocab-all", dependencies=ADMIN_ONLY)
-def get_vocab_all():
-    """선생님 대시보드용: 모든 학생의 단어익힘 기록 {student_id: {aid: record}}."""
-    return {sid: load_vocab(sid) for sid in all_vocab_student_ids()}
+def get_vocab_all(request: Request):
+    """선생님 대시보드용: 모든 학생의 단어익힘 기록 {student_id: {aid: record}}. ★내 학원 학생만."""
+    ok = _sid_filter(academy_of(request))
+    return {sid: load_vocab(sid) for sid in all_vocab_student_ids() if ok(sid)}
 
 
 # ---------- 권말 진급 시험: 응시·채점·성적표(백분위+시간, 전체/동학년) ----------
@@ -5658,9 +5745,10 @@ def exam_report(assignment_id: str, student_id: str):
 
 
 @app.get("/api/exam-all", dependencies=ADMIN_ONLY)
-def exam_all():
-    """선생님 대시보드용: 모든 학생의 권말 시험 기록 {student_id: {aid: record}}."""
-    return {sid: load_exam(sid) for sid in all_exam_student_ids()}
+def exam_all(request: Request):
+    """선생님 대시보드용: 모든 학생의 권말 시험 기록 {student_id: {aid: record}}. ★내 학원 학생만."""
+    ok = _sid_filter(academy_of(request))
+    return {sid: load_exam(sid) for sid in all_exam_student_ids() if ok(sid)}
 
 
 # ---------- 실시간 학습 현황 ----------
@@ -5683,9 +5771,10 @@ def ping_activity(student_id: str, payload: dict = Body(...)):
 
 
 @app.get("/api/activity-all", dependencies=ADMIN_ONLY)
-def get_activity_all():
-    """선생님 실시간 현황판용: {student_id: {kind: {at, ts, title}}}."""
-    return {sid: load_activity(sid) for sid in all_activity_student_ids()}
+def get_activity_all(request: Request):
+    """선생님 실시간 현황판용: {student_id: {kind: {at, ts, title}}}. ★내 학원 학생만."""
+    ok = _sid_filter(academy_of(request))
+    return {sid: load_activity(sid) for sid in all_activity_student_ids() if ok(sid)}
 
 
 # ---------- 반 전체 진도표 ----------
@@ -6313,7 +6402,8 @@ async def battle_ws(ws: WebSocket, code: str):
 
 # ---------- backup ----------
 @app.get("/api/backup", dependencies=ADMIN_ONLY)
-def backup():
+def backup(request: Request):
+    _home_only(request)      # ★전 학원 자료가 통째로 나가므로 본원만(2026-12-09)
     db = load_db_ro()
     subs = {}
     for sid in all_student_ids():
@@ -6326,7 +6416,8 @@ def backup():
 
 
 @app.post("/api/restore", dependencies=ADMIN_ONLY)
-def restore(payload: dict = Body(...)):
+def restore(request: Request, payload: dict = Body(...)):
+    _home_only(request)      # ★전 학원 자료를 통째로 덮어쓰므로 본원만(2026-12-09)
     if not isinstance(payload.get("students"), list) or not isinstance(payload.get("assignments"), list):
         raise HTTPException(400, "백업 파일 형식이 올바르지 않아요.")
     with _lock:
