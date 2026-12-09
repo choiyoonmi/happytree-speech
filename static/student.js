@@ -2064,7 +2064,8 @@ function PortalOnly({ failed, onBattle }) {
 /* 학생 포털 입장권 확인(JSONP — 포털은 다른 주소라서). cb(ok, 실패 이유)
    ★2026-12-02 위지유 아이폰에서만 자동 로그인이 계속 안 됐는데 이유를 알 길이 없었다 →
    JSONP 가 연결 실패·시간 초과면 fetch 로 한 번 더 묻고, 그래도 안 되면 이유를 돌려준다. */
-const TICKET_CHECK = "https://student.happytreeacademy.com/api/ticketcheck";
+/* 🎫 숨 에듀테크(2026-12-09): ?src=sum 으로 온 학생은 입장권을 숨 사이트가 확인하고, 로그인에 입장권(t)을 같이 보낸다 */
+const TICKET_CHECK = (window.SUM_SRC ? "https://sum-edutech.pages.dev" : "https://student.happytreeacademy.com") + "/api/ticketcheck";
 function ticketOk(sid, t, cb) {
   if (!sid) { cb(false, "아이디없음"); return; }
   if (!t) { cb(false, "입장권없음"); return; }
@@ -2086,6 +2087,7 @@ function ticketOk(sid, t, cb) {
 }
 /* 자동 로그인 실패 이유를 학생 포털 로그인 기록(원장 👁 접속 기록 '학생 로그인')에 남긴다 */
 function reportAutoFail(sid, why) {
+  if (window.SUM_SRC) return;
   try {
     const m = navigator.userAgent.match(/OS (\d+)_(\d+)/), ios = m ? " iOS" + m[1] + "." + m[2] : "";
     const body = JSON.stringify({ id: sid, app: "트리톡", why: (why || "") + ios });
@@ -2116,7 +2118,7 @@ function App() {
       ticketOk(autoSid, (params.get("t") || "").trim(), (ok, why) => {
         if (!ok) { fail(why); return; }
         const pw = params.get("spw") || autoSid;
-        apiPost("/login/student", { id: autoSid, pw })
+        apiPost("/login/student", window.SUM_SRC ? { id: autoSid, pw, t: (params.get("t") || "").trim() } : { id: autoSid, pw })
           .then(r => {
             setStuKey(r.stk || "");
             try { sessionStorage.setItem("tt_student", JSON.stringify(r.student)); } catch (e) {}

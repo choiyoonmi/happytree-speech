@@ -72,7 +72,7 @@ const apiPost = (p, body) => api(p, {
 
 const apiDelete = (p) => api(p, { method: "DELETE" });
 
-const STUDENT_PORTAL = "https://student.happytreeacademy.com/";   // 학생 포털(허브) — 문해숨·수학숨 등
+const STUDENT_PORTAL = window.SUM_SRC ? "https://sum-edutech.pages.dev/student" : "https://student.happytreeacademy.com/";   // 학생 포털(허브) — 문해숨·수학숨 등
 
 // ---- 웹 푸시 ----
 

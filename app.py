@@ -1253,14 +1253,23 @@ async def login_student(payload: dict = Body(...)):
 
     # app=treetalk: '이 학원이 트리톡을 쓰기로 했는가'를 공용 학생계정이 판단하게 한다.
     # 안 밝히면 검사를 건너뛰므로, 안 산 학원 학생도 그냥 들어온다.
-    shared = await fetch_shared_accounts({"action": "login", "id": sid, "pw": pw, "app": "treetalk"})
+    # 🎫 숨 에듀테크 입장권(2026-12-09): 숨 사이트에서 온 다른 학원 학생은 비번이 아이디와 달라 t(입장권)를 같이 보낸다.
+    #   학생계정이 입장권으로 통과시키면 viaTicket=True — 그때 pw 는 진짜 비번이 아니므로 저장하지 않는다.
+    q = {"action": "login", "id": sid, "pw": pw, "app": "treetalk"}
+    tk = str(payload.get("t") or "").strip()
+    if tk:
+        q["t"] = tk[:200]
+    shared = await fetch_shared_accounts(q)
     if not shared.get("ok"):
         # 학원이 트리톡을 안 쓰는 경우는 비밀번호 문제가 아니므로 그대로 알려 준다.
         if shared.get("code") == "APP_NOT_SUBSCRIBED":
             raise HTTPException(403, shared.get("msg") or "우리 학원에서 사용하지 않는 앱이에요.")
         raise HTTPException(401, "아이디 또는 비밀번호가 일치하지 않아요.")
     shared["id"] = sid
-    shared["pw"] = pw
+    if shared.get("viaTicket"):
+        shared.pop("pw", None)
+    else:
+        shared["pw"] = pw
     student = upsert_shared_student(shared)
     return {"ok": True, "student": student, "stk": _stk_make(sid, academy_of_student(student))}
 
