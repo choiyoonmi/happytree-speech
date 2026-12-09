@@ -2516,6 +2516,117 @@ def students_catchup(request: Request, payload: dict = Body(...)):
     return {"ok": True, "start": start, "since": since, "moved": total, "students": res}
 
 
+def _absence_plan(db, sid, mine, dfrom, dto, today, off):
+    """★결석·여행 하루하루에 놓였던 '안 낸' 과제만 다시 놓는다(원장 2026-12-09 "학부모포털에서 결석이 기록되면 트리톡도 결석으로 미루기").
+    결석 날 과제(m개 날짜) → start(오늘 또는 결석 끝난 다음 날 중 늦은 날, 수업일로)부터 차례로.
+    start 이후 안 낸 과제는 m 수업씩 민다. 결석과 오늘 사이에 그냥 안 한 과제는 그대로 밀린 학습에 남는다
+    (게으름까지 숨기면 저녁 알림톡이 못 잡으니까). 앞날 결석(여행 미리 신청)이면 ✈️여행·결석과 같은 결과다."""
+    from datetime import timedelta as _td
+    subs = load_student_subs(sid) or {}
+    sent = {aid for aid, s in subs.items()
+            if not isinstance(s, dict) or s.get("status") in ("submitted", "reviewed")}
+    start_iso = max(today, (_pdate(dto) + _td(days=1)).isoformat())
+    plan, books = [], []
+    for bk in sorted({a.get("book") or "" for a in mine}):
+        all_bk = [a for a in mine if (a.get("book") or "") == bk and a.get("dueDate")]
+        undone = [a for a in all_bk if a.get("id") not in sent]
+        hit = [a for a in undone if dfrom <= a["dueDate"] <= dto and a["dueDate"] < start_iso]
+        if not hit:
+            continue
+        ok = _allowed_fn(_student_days(db, sid, all_bk), off)
+        days = sorted({a["dueDate"] for a in hit})
+        m = len(days)
+        slot0 = _advance(_pdate(start_iso), 0, ok)
+        slot = {d: _advance(slot0, i, ok).isoformat() for i, d in enumerate(days)}
+        for a in hit:
+            if slot[a["dueDate"]] != a["dueDate"]:
+                plan.append((a, slot[a["dueDate"]]))
+        for a in undone:
+            if a["dueDate"] >= start_iso:
+                nd = _advance(_pdate(a["dueDate"]), m, ok).isoformat()
+                if nd != a["dueDate"]:
+                    plan.append((a, nd))
+        books.append({"book": bk or "(책 없음)", "absent": len(hit), "to": slot0.isoformat(), "shift": m})
+    return plan, books
+
+
+@app.post("/api/absence-sync", dependencies=ADMIN_ONLY)
+def absence_sync(request: Request, payload: dict = Body(...)):
+    """학부모 포털 결석·여행(그리고 영어 수업 후 기록 '결석')을 관리자 워커가 30분마다 보내 준다.
+    body {items:[{id, stid, kind, dfrom, dto, src}], canceled:[id...], dryRun?}
+    ★같은 결석은 딱 한 번만 처리한다(db.absenceApplied[id]). 두 번 밀면 과제가 두 번 밀린다.
+    ★처음 켜는 날(absenceSeeded 없음)엔 앞날 결석은 처리하지 않고 표시만 — 선생님이 이미 손으로 미뤘을 수 있다."""
+    items = [x for x in (payload.get("items") or []) if isinstance(x, dict) and x.get("id") and x.get("stid")]
+    canceled = {str(x) for x in (payload.get("canceled") or [])}
+    dry = bool(payload.get("dryRun"))
+    today = _today_kr()
+    ro = load_db_ro()
+    applied = ro.get("absenceApplied") or {}
+    stu_ids = {str(s.get("id")) for s in only_academy(ro.get("students", []), academy_of(request))}
+    new = [x for x in items if str(x["id"]) not in applied]
+    newly_canceled = [k for k in canceled if k in applied and not applied[k].get("canceled")]
+    if not new and not newly_canceled:
+        return {"ok": True, "new": 0}
+    seeded = bool(ro.get("absenceSeeded"))
+    out = []
+    with _lock:
+        db = load_db()
+        reg = db.setdefault("absenceApplied", {})
+        for k in newly_canceled:
+            if k in reg:
+                reg[k]["canceled"] = _now_kr()
+        for x in new:
+            aid, sid = str(x["id"]), str(x["stid"])
+            dfrom, dto = str(x.get("dfrom") or ""), str(x.get("dto") or x.get("dfrom") or "")
+            rec = {"sid": sid, "kind": x.get("kind") or "결석", "src": x.get("src") or "학부모",
+                   "dfrom": dfrom, "dto": dto, "at": _now_kr(), "moved": 0}
+            name = next((s.get("name") for s in db.get("students", []) if str(s.get("id")) == sid), "")
+            rec["name"] = name
+            if sid not in stu_ids or not re.match(r"^\d{4}-\d{2}-\d{2}$", dfrom) or not re.match(r"^\d{4}-\d{2}-\d{2}$", dto):
+                rec["result"] = "트리톡 학생 아님"
+            elif not seeded and dfrom >= today:
+                rec["result"] = "기능 켜기 전 등록 — 그대로 둠"
+            else:
+                all_ids, mine = _student_ctx(db, sid, request)
+                before = _snap(db)
+                plan, books = _absence_plan(db, sid, mine, dfrom, dto, today, _off_for_student(db, sid))
+                rec["books"] = books
+                rec["moved"] = len(plan)
+                rec["result"] = "옮김" if plan else "옮길 과제 없음"
+                if plan and not dry:
+                    for a, nd in plan:
+                        _fork_for(db, sid, a, all_ids)["dueDate"] = nd
+                    span = dfrom[5:].replace("-", "/") + ("" if dto == dfrom else "~" + dto[5:].replace("-", "/"))
+                    _hist_push_snap(db, f"{name} {rec['kind']} 자동({span})", before, len(plan))
+            out.append(dict(rec, id=aid))
+            if not dry:
+                reg[aid] = rec
+        if not dry:
+            db["absenceSeeded"] = db.get("absenceSeeded") or today
+            # 오래된 기록은 60일 지나면 정리(같은 결석이 다시 올 일 없음 — 워커는 2주 안 것만 보낸다)
+            for k in [k for k, v in reg.items() if (v.get("dto") or "") < _pdate_minus(today, 60)]:
+                reg.pop(k, None)
+            save_db(db)
+    return {"ok": True, "new": len(out), "items": out}
+
+
+def _pdate_minus(iso, days):
+    from datetime import timedelta as _td
+    return (_pdate(iso) - _td(days=days)).isoformat()
+
+
+@app.get("/api/absence-sync/log", dependencies=ADMIN_ONLY)
+def absence_sync_log(request: Request):
+    """선생님 화면 '학부모 포털 결석 자동 처리' 목록 — 최근 것 먼저."""
+    ac = academy_of(request)
+    ro = load_db_ro()
+    stu = {str(s.get("id")) for s in only_academy(ro.get("students", []), ac)}
+    reg = ro.get("absenceApplied") or {}
+    rows = [dict(v, id=k) for k, v in reg.items() if v.get("sid") in stu]
+    rows.sort(key=lambda r: (r.get("dfrom") or ""), reverse=True)
+    return {"ok": True, "items": rows[:40], "seeded": ro.get("absenceSeeded") or ""}
+
+
 @app.post("/api/students/{sid}/unassign", dependencies=ADMIN_ONLY)
 def student_unassign(sid: str, request: Request, payload: dict = Body(...)):
     """★학생 화면의 🗑 — 그 학생만 이 과제에서 뺀다(원장 2026-09-29).

@@ -3852,6 +3852,7 @@ function AdminProgress({ students, assignments, reload }) {
         </div>
       </div>
 
+      <AbsenceSyncLog />
       {(absOpen || stamp > 0) && <UndoBar reload={async () => { if (reload) await reload(); load(); }} stamp={stamp} />}
       {absOpen && (
         <CatchupPanel candidates={list.filter(r => r.overdue > 0)} onClose={()=>setAbsOpen(false)}
@@ -3962,6 +3963,34 @@ function CatchupPanel({ candidates, preset, onClose, onDone, single }) {
           ? <button className="btn" style={{ flex:1 }} disabled={busy || !sids.length} onClick={()=>run(true)}>{busy ? "살펴보는 중..." : `미리 보기${sids.length > 1 ? ` (${sids.length}명)` : ""}`}</button>
           : <button className="btn" style={{ flex:1 }} disabled={busy} onClick={()=>run(false)}>{busy ? "옮기는 중..." : `결석 처리 하기 (${prev.moved}개)`}</button>}
       </div>
+    </div>
+  );
+}
+
+/* ★학부모 포털 결석 자동 처리 기록(2026-12-09) — 관리자 워커가 30분마다 학부모 포털 결석·여행과
+   영어 수업 후 기록 '결석'을 보내면 서버가 한 번씩 미룬다. 여기선 무엇이 옮겨졌는지만 보여 준다. */
+function AbsenceSyncLog() {
+  const [d, setD] = useState(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => { apiGet("/absence-sync/log").then(setD).catch(() => setD({ items: [] })); }, []);
+  const items = (d && d.items) || [];
+  if (!items.length) return null;
+  const md = (s) => s ? `${+s.slice(5,7)}/${+s.slice(8,10)}` : "";
+  const shown = open ? items : items.slice(0, 3);
+  return (
+    <div className="card" style={{ padding:"9px 12px", marginBottom:12, fontSize:12 }}>
+      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:4 }}>
+        <b style={{ color:"var(--navy)" }}>📅 학부모 포털 결석 → 자동 미루기</b>
+        {items.length > 3 && <button className="btn-ghost" style={{ fontSize:11, padding:"2px 8px" }} onClick={()=>setOpen(!open)}>{open ? "접기" : `모두 보기 (${items.length})`}</button>}
+      </div>
+      {shown.map(r => (
+        <div key={r.id} style={{ padding:"3px 0", borderTop:"1px solid var(--line)", lineHeight:1.5 }}>
+          <b>{r.name || r.sid}</b> {r.kind} {md(r.dfrom)}{r.dto && r.dto !== r.dfrom ? `~${md(r.dto)}` : ""}
+          <span className="muted"> · {r.src === "수업기록" ? "수업 후 기록" : "학부모"} · </span>
+          {r.moved ? <span style={{ color:"#2E7D5B" }}>과제 {r.moved}개 옮김{(r.books||[]).length ? ` (${md(r.books[0].to)}부터)` : ""}</span> : <span className="muted">{r.result}</span>}
+          {r.canceled ? <span style={{ color:"var(--danger)" }}> · 나중에 취소됨 — 필요하면 학생 화면에서 되돌려 주세요</span> : null}
+        </div>
+      ))}
     </div>
   );
 }
