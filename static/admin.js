@@ -3771,6 +3771,8 @@ function AdminProgress({ students, assignments, reload }) {
   const [cls, setCls] = useState("");
   const [sort, setSort] = useState("overdue");
   const [sid, setSid] = useState(null);
+  const [absOpen, setAbsOpen] = useState(false);
+  const [stamp, setStamp] = useState(0);
 
   const load = () => {
     setErr("");
@@ -3844,8 +3846,17 @@ function AdminProgress({ students, assignments, reload }) {
           <span>학생 <b>{list.length}</b>명</span>
           <span style={{ color: lateKids ? "var(--danger)" : "#2E7D5B" }}>밀린 학생 <b>{lateKids}</b>명</span>
           <span>이번 주 <b>{wkD}/{wkT}</b> 완료</span>
+          {lateKids > 0 && !absOpen && (
+            <button className="btn" style={{ fontSize:12, padding:"5px 10px", marginLeft:"auto" }} onClick={()=>setAbsOpen(true)}>🤒 결석 처리</button>
+          )}
         </div>
       </div>
+
+      {(absOpen || stamp > 0) && <UndoBar reload={async () => { if (reload) await reload(); load(); }} stamp={stamp} />}
+      {absOpen && (
+        <CatchupPanel candidates={list.filter(r => r.overdue > 0)} onClose={()=>setAbsOpen(false)}
+          onDone={async () => { if (reload) await reload(); load(); setStamp(x => x + 1); setAbsOpen(false); }} />
+      )}
 
       {err && <div className="card" style={{ color:"var(--danger)", fontSize:13 }}>불러오지 못했어요: {err}</div>}
       {!list.length && !err && <div className="muted" style={{ textAlign:"center", padding:30 }}>학생이 없어요.</div>}
@@ -3873,6 +3884,84 @@ function AdminProgress({ students, assignments, reload }) {
           </div>
         </button>
       ))}
+    </div>
+  );
+}
+
+/* ★결석 처리(원장 2026-12-09 "김의진·정예린·박수현 등 결석한 학생들이 밀린 학습으로 하고 있어, 수정이 불편").
+   전에는 학생마다 찾아 들어가 ✈️여행·결석 → 날짜 두 개 → 미리보기 → 미루기를 한 명씩 했다.
+   여기선 밀린 학생을 체크만 하면 '안 낸 밀린 과제'가 오늘부터 다시 놓이고 뒤 과제가 그만큼 밀린다. */
+function CatchupPanel({ candidates, preset, onClose, onDone, single }) {
+  const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  const tomorrow = new Date(Date.now() + 33 * 3600e3).toISOString().slice(0, 10);
+  const [pick, setPick] = useState(() => new Set(preset || []));
+  const [q, setQ] = useState("");
+  const [fromTmr, setFromTmr] = useState(false);
+  const [prev, setPrev] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const sids = [...pick];
+  const toggle = (id) => { const s = new Set(pick); s.has(id) ? s.delete(id) : s.add(id); setPick(s); setPrev(null); };
+  const run = async (dry) => {
+    if (!sids.length) { alert("학생을 골라 주세요."); return; }
+    setBusy(true);
+    try {
+      const r = await apiPost("/students/catchup", { sids, start: fromTmr ? tomorrow : today, dryRun: dry });
+      if (dry) setPrev(r);
+      else {
+        alert(r.moved ? `${r.moved}개 과제를 옮겼어요. 이제 밀린 학습에 안 떠요.\n잘못했으면 「↩ 되돌리기」로 한 번에 돌아와요.` : "옮길 과제가 없었어요.");
+        setPrev(null); setPick(new Set()); if (onDone) await onDone();
+      }
+    } catch (e) { alert("처리하지 못했어요: " + e.message); }
+    setBusy(false);
+  };
+  const shown = (candidates || []).filter(c => !q || (c.name || "").includes(q.trim()));
+  return (
+    <div className="card" style={{ padding:"11px 12px", marginBottom:12, border:"1.5px solid #F0C9BF", background:"#FFF8F5" }}>
+      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:6 }}>
+        <b style={{ color:"var(--navy)", fontSize:14 }}>🤒 결석 처리 — 밀린 과제를 {fromTmr ? "내일" : "오늘"}부터 다시 놓기</b>
+        {onClose && <button className="btn-ghost" style={{ fontSize:12, padding:"3px 9px" }} onClick={onClose}>✕ 닫기</button>}
+      </div>
+      <div className="muted" style={{ fontSize:11, lineHeight:1.5, marginBottom:8 }}>
+        결석해서 못 한 과제(녹음 안 낸 것)가 {fromTmr ? "내일" : "오늘"}부터 차례로 놓이고, 뒤 과제도 그만큼 밀려요. 이미 낸 과제는 그대로예요.
+        수업 요일·휴무일은 지키고, 3주보다 오래 밀린 과제는 건드리지 않아요.
+      </div>
+      {!single && (<>
+        <input className="field" placeholder="이름 찾기" value={q} onChange={e=>setQ(e.target.value)} style={{ margin:"0 0 6px" }} />
+        <div style={{ display:"flex", flexWrap:"wrap", gap:6, maxHeight:180, overflowY:"auto", marginBottom:6 }}>
+          {shown.map(c => (
+            <button key={c.id} onClick={()=>toggle(c.id)}
+              className={pick.has(c.id) ? "btn" : "btn-ghost"} style={{ fontSize:12, padding:"5px 9px" }}>
+              {pick.has(c.id) ? "☑ " : "☐ "}{c.name}{c.overdue ? <span style={{ opacity:.8 }}> · 밀림 {c.overdue}</span> : null}
+            </button>
+          ))}
+          {!shown.length && <span className="muted" style={{ fontSize:12 }}>밀린 학생이 없어요.</span>}
+        </div>
+      </>)}
+      <label style={{ fontSize:12, display:"flex", alignItems:"center", gap:6, marginBottom:8 }}>
+        <input type="checkbox" checked={fromTmr} onChange={e=>{ setFromTmr(e.target.checked); setPrev(null); }} />
+        오늘도 결석이에요(다음 수업일부터 놓기)
+      </label>
+      {prev && (
+        <div style={{ padding:8, background:"var(--cream)", borderRadius:8, fontSize:12, lineHeight:1.6, marginBottom:8, maxHeight:260, overflowY:"auto" }}>
+          {prev.students.map(s => (
+            <div key={s.sid} style={{ marginBottom:6 }}>
+              <b>{s.name}</b>{" "}
+              {s.moved ? <span className="muted">과제 {s.moved}개 옮김</span> : <span className="muted">옮길 것 없음</span>}
+              {s.books.map(b => (
+                <div key={b.book} style={{ paddingLeft:10 }}>
+                  📗 {b.book}: 밀린 {b.late}개({formatDue(b.from)}~) → <b>{formatDue(b.to)}</b>부터, 뒤 과제 {b.k}수업씩 밀림
+                </div>
+              ))}
+              {s.older ? <div className="muted" style={{ paddingLeft:10 }}>3주보다 오래 밀린 {s.older}개는 그대로</div> : null}
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="row" style={{ gap:6 }}>
+        {!prev || !prev.moved
+          ? <button className="btn" style={{ flex:1 }} disabled={busy || !sids.length} onClick={()=>run(true)}>{busy ? "살펴보는 중..." : `미리 보기${sids.length > 1 ? ` (${sids.length}명)` : ""}`}</button>
+          : <button className="btn" style={{ flex:1 }} disabled={busy} onClick={()=>run(false)}>{busy ? "옮기는 중..." : `결석 처리 하기 (${prev.moved}개)`}</button>}
+      </div>
     </div>
   );
 }
@@ -4396,7 +4485,7 @@ function StudentReview({ student, assignments, reload, onBack, startPp }) {
       <div className="card" style={{ padding:"10px 12px", marginBottom:12 }}>
         <div style={{ fontWeight:700, color:"var(--navy)", fontSize:13, marginBottom:6 }}>📅 {student.name} 학생 과제 넣기·일정 바꾸기·지우기</div>
         <div className="row" style={{ gap:6, flexWrap:"wrap" }}>
-          {[["add","➕ 과제 넣기"],["trip","✈️ 여행·결석"],["sessions","⏭ 미루기"],["cal","🗓 달력에서 옮기기"],["pieces","✂️🔗 나누기·합치기"],["del","🗑 과제 지우기"]].map(([k,l]) => (
+          {[["add","➕ 과제 넣기"],["absent","🤒 결석 처리"],["trip","✈️ 여행·결석"],["sessions","⏭ 미루기"],["cal","🗓 달력에서 옮기기"],["pieces","✂️🔗 나누기·합치기"],["del","🗑 과제 지우기"]].map(([k,l]) => (
             <button key={k} className={ppOpen===k ? "btn" : "btn-ghost"} style={{ fontSize:12, padding:"6px 10px" }}
               onClick={()=>{ setPpOpen(ppOpen===k ? null : k); setPpPrev(null); }}>{l}</button>
           ))}
@@ -4404,6 +4493,12 @@ function StudentReview({ student, assignments, reload, onBack, startPp }) {
         {ppOpen === "add" && (
           <StudentAddTask student={student} assignments={assignments} reload={reload} todayIso={todayIso}
             onDone={()=>setPpOpen("cal")} />
+        )}
+        {ppOpen === "absent" && (
+          <div style={{ marginTop:10 }}>
+            <CatchupPanel single preset={[student.id]} candidates={[]}
+              onDone={async () => { if (reload) await reload(); setStamp(x => x + 1); setPpOpen("cal"); }} />
+          </div>
         )}
         {ppOpen === "pieces" && (
           <StudentPieces student={student} assignments={assignments}

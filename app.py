@@ -2387,6 +2387,78 @@ def student_postpone(sid: str, request: Request, payload: dict = Body(...)):
     return {"ok": True, "moved": len(plan), "skippedDone": skipped, "preview": preview}
 
 
+def _catchup_plan(db, sid, mine, start_iso, since_iso, off):
+    """★결석 처리(원장 2026-12-09 "결석한 학생들이 학습을 밀린 학습으로 하고 있어, 수정이 불편").
+    교재마다 '안 낸(녹음 제출 안 한) 과제 중 마감이 지난 것'의 가장 이른 날(d0)을 찾아,
+    d0 과제가 start(오늘, 수업 없는 날이면 다음 수업일)에 오도록 그 뒤 안 낸 과제를 모두 같은 수업 수만큼 민다.
+    낸 과제는 그대로. since 보다 오래 밀린 것은 건드리지 않는다(몇 달 전 안 한 과제 하나 때문에 교재 통째로 밀리지 않게).
+    반환: (plan[(과제, 새 날짜)], books[{book,k,from,to,n}], older)"""
+    subs = load_student_subs(sid) or {}
+    sent = {aid for aid, s in subs.items()
+            if not isinstance(s, dict) or s.get("status") in ("submitted", "reviewed")}
+    plan, books, older = [], [], 0
+    for bk in sorted({a.get("book") or "" for a in mine}):
+        all_bk = [a for a in mine if (a.get("book") or "") == bk and a.get("dueDate")]
+        undone = [a for a in all_bk if a.get("id") not in sent]
+        late = [a for a in undone if a["dueDate"] < start_iso]
+        older += sum(1 for a in late if a["dueDate"] < since_iso)
+        late = [a for a in late if a["dueDate"] >= since_iso]
+        if not late:
+            continue
+        ok = _allowed_fn(_student_days(db, sid, all_bk), off)
+        d0 = min(a["dueDate"] for a in late)
+        target = _advance(_pdate(start_iso), 0, ok)
+        k = _steps_between(_pdate(d0), target, ok)
+        if k <= 0:
+            continue
+        n = 0
+        for a in undone:
+            if a["dueDate"] >= d0:
+                nd = _advance(_pdate(a["dueDate"]), k, ok).isoformat()
+                if nd != a["dueDate"]:
+                    plan.append((a, nd))
+                    n += 1
+        books.append({"book": bk or "(책 없음)", "k": k, "from": d0, "to": target.isoformat(),
+                      "late": len(late), "n": n})
+    return plan, books, older
+
+
+@app.post("/api/students/catchup", dependencies=ADMIN_ONLY)
+def students_catchup(request: Request, payload: dict = Body(...)):
+    """★결석생 한 번에 처리: 고른 학생들의 밀린 과제를 오늘(start)부터 다시 놓고 뒤 과제를 그만큼 민다.
+    body {sids:[...], start?(기본 오늘), since?(기본 start-21일), dryRun?}. 되돌리기는 한 번에."""
+    from datetime import timedelta as _td
+    sids = [str(x) for x in (payload.get("sids") or []) if x]
+    if not sids:
+        raise HTTPException(400, "학생을 골라 주세요.")
+    start = payload.get("start") or _today_kr()
+    since = payload.get("since") or (_pdate(start) - _td(days=21)).isoformat()
+    dry = bool(payload.get("dryRun"))
+    with _lock:
+        db = load_db()
+        before = _snap(db)
+        res, todo = [], []
+        for sid in sids:
+            all_ids, mine = _student_ctx(db, sid, request)
+            plan, books, older = _catchup_plan(db, sid, mine, start, since, _off_for_student(db, sid))
+            name = next((x.get("name") for x in db.get("students", []) if x.get("id") == sid), sid)
+            prev = sorted(({"title": a.get("title"), "book": a.get("book"), "from": a["dueDate"], "to": nd}
+                           for a, nd in plan), key=lambda x: (x["book"] or "", x["from"]))
+            res.append({"sid": sid, "name": name, "moved": len(plan), "books": books,
+                        "older": older, "preview": prev})
+            todo.append((sid, all_ids, plan))
+        total = sum(len(p) for _, _, p in todo)
+        if dry or not total:
+            return {"ok": True, "start": start, "since": since, "moved": total, "students": res}
+        for sid, all_ids, plan in todo:
+            for a, nd in plan:
+                _fork_for(db, sid, a, all_ids)["dueDate"] = nd
+        names = ", ".join(r["name"] for r in res if r["moved"])
+        _hist_push_snap(db, f"결석 처리({names})", before, total)
+        save_db(db)
+    return {"ok": True, "start": start, "since": since, "moved": total, "students": res}
+
+
 @app.post("/api/students/{sid}/unassign", dependencies=ADMIN_ONLY)
 def student_unassign(sid: str, request: Request, payload: dict = Body(...)):
     """★학생 화면의 🗑 — 그 학생만 이 과제에서 뺀다(원장 2026-09-29).
