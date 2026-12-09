@@ -135,6 +135,7 @@ function GameCountdown({ onDone }) {
 /* 결과 화면. stats = 알약에 넣을 글자들, stars = 0~3(없으면 안 보임), headline = 점수 아래 한 줄 */
 function GameResult({ icon, label, title, points, stars, stats, headline, isNewBest, best, wrong, onAgain, onBack, wrongLabel }) {
   const kin = isKin();
+  const retry = React.useContext(GameRetryCtx);
   useEffect(() => { GameSfx.win(); }, []);
   return <>
     <div className="gm-sky" style={{ padding: "26px 18px 56px", textAlign: "center", color: "#fff" }}>
@@ -163,9 +164,15 @@ function GameResult({ icon, label, title, points, stars, stats, headline, isNewB
         </div>
       ))}
     </>}
+    {retry.only && (!wrong || !wrong.length) && <div className="card" style={{ marginTop: 14, textAlign: "center", fontWeight: 800, color: "var(--good,#2E7D5B)" }}>🎯 틀렸던 단어를 이번엔 다 맞혔어요!</div>}
+    {retry.onRetry && wrong && wrong.length > 0 && (
+      <button className="btn full" style={{ marginTop: 14, background: "#D94A3D", color: "#fff", fontWeight: 800 }} onClick={() => retry.onRetry(wrong)}>
+        ❌ 틀린 것만 다시 풀기{kin ? "" : ` (${wrong.length}개)`}
+      </button>
+    )}
     <div className="row" style={{ gap: 8, marginTop: 14 }}>
       <button className="btn-ghost" style={{ flex: 1 }} onClick={onBack}>모드 선택으로</button>
-      <button className="btn" style={{ flex: 1, background: "#C9A227", color: "#1B2E4C", fontWeight: 800 }} onClick={onAgain}>🔁 한 판 더</button>
+      <button className="btn" style={{ flex: 1, background: "#C9A227", color: "#1B2E4C", fontWeight: 800 }} onClick={onAgain}>🔁 {retry.only ? "처음부터 한 판" : "한 판 더"}</button>
     </div>
   </>;
 }
@@ -177,6 +184,15 @@ function gameFinal(bestKey, points) {
   return { isNew, best };
 }
 const sayWord = (p, voice) => { try { playModel(p.audio, p.word, voice); } catch (e) {} };
+
+/* ★오답만 다시 풀기(원장 2026-12-09 "클래스카드처럼 오답만 다시 풀기") — 결과 화면에서 누르면
+   같은 게임을 틀린 단어만으로 다시 한다. 보기(오답 보기)는 전체 단어에서 뽑아야 하니 pairs 는 그대로 두고
+   '문제로 낼 단어'만 only 로 좁힌다. 다시 푼 판은 점수를 저장하지 않는다(원래 판 기록이 그대로 남게). */
+const GameRetryCtx = React.createContext({ only: null, onRetry: null });
+function gamePick(pairs, n, only) {
+  if (only && only.length) { const set = new Set(only.map(p => p.word)); return shuffleArr(pairs.filter(p => set.has(p.word))); }
+  return shuffleArr(pairs).slice(0, n);
+}
 
 // 오답 보기: 뜻이 같은 단어는 빼고(정답이 둘 되면 안 된다), 서로도 겹치지 않게
 function gameDistractors(pairs, q, n) {
@@ -197,7 +213,8 @@ const RAIN_COLORS = ["#D94A3D", "#2E6FB0", "#B8901C", "#3E8E63"];
 function WordRainPlay({ pairs, title, voice, onBack, onDone, limit, label, uid, onAgain }) {
   const kin = isKin();
   const bestKey = "rain_" + (uid || "");
-  const [qs] = useState(() => shuffleArr(pairs).slice(0, limit || pairs.length).map(q =>
+  const { only } = React.useContext(GameRetryCtx);
+  const [qs] = useState(() => gamePick(pairs, limit || pairs.length, only).map(q =>
     ({ ...q, options: shuffleArr([q.kor, ...gameDistractors(pairs, q, 3)]) })));
   const [phase, setPhase] = useState("count");   // count | play | result
   const [i, setI] = useState(0);
@@ -335,7 +352,8 @@ const CANNON_Y = SHOOT_H - 26;
 function SpellShooterPlay({ pairs, title, voice, onBack, onDone, label, uid, onAgain }) {
   const kin = isKin();
   const bestKey = "shoot_" + (uid || "");
-  const [qs] = useState(() => shuffleArr(pairs.filter(p => IS_LETTER.test(p.word))).slice(0, studyCount(pairs.length)));
+  const { only } = React.useContext(GameRetryCtx);
+  const [qs] = useState(() => gamePick(pairs.filter(p => IS_LETTER.test(p.word)), studyCount(pairs.length), only));
   const [phase, setPhase] = useState("count");
   const [i, setI] = useState(0);
   const [pos, setPos] = useState(0);              // 다음에 쏠 글자 자리(글자 아닌 것은 건너뜀)
@@ -741,7 +759,8 @@ function MatchPlay({ pairs, title, voice, onBack, onDone, label, icon, bestKey, 
 
 // 뜻 고르기 문제 묶음(두더지·풍선 공통)
 function useChoiceQs(pairs, limit) {
-  const [qs] = useState(() => shuffleArr(pairs).slice(0, limit || pairs.length).map(q =>
+  const { only } = React.useContext(GameRetryCtx);
+  const [qs] = useState(() => gamePick(pairs, limit || pairs.length, only).map(q =>
     ({ ...q, options: shuffleArr([q.kor, ...gameDistractors(pairs, q, 3)]) })));
   return qs;
 }
@@ -931,7 +950,8 @@ function BalloonPlay({ pairs, title, voice, onBack, onDone, limit, label, icon, 
 
 // 스펠링 공통: 문제 고르기·뜻 카드
 function useSpellQs(pairs) {
-  const [qs] = useState(() => shuffleArr(pairs.filter(p => IS_LETTER.test(p.word))).slice(0, studyCount(pairs.length)));
+  const { only } = React.useContext(GameRetryCtx);
+  const [qs] = useState(() => gamePick(pairs.filter(p => IS_LETTER.test(p.word)), studyCount(pairs.length), only));
   return qs;
 }
 function MeaningCard({ q, children }) {
@@ -1151,7 +1171,8 @@ function QuizRacePlay({ pairs, title, voice, onBack, onDone, limit, label, icon,
   const kin = isKin();
   const race = skin === "race" && !kin;
   const T = kin ? 25 : 10;   // 한 문제 제한 시간(초)
-  const [qs] = useState(() => shuffleArr(pairs).slice(0, limit || pairs.length).map(q => {
+  const { only } = React.useContext(GameRetryCtx);
+  const [qs] = useState(() => gamePick(pairs, limit || pairs.length, only).map(q => {
     const type = ["meaning", "english", "listen"][Math.floor(Math.random() * 3)];
     if (type === "english") {
       const seen = new Set([q.word.toLowerCase()]), opts = [];
@@ -1312,6 +1333,7 @@ function GameStage({ stage, pairs, title, voice, uid, aid, limit, onBack, onDone
   const [idx, setIdx] = useState(start);
   const [playing, setPlaying] = useState(false);
   const [round, setRound] = useState(0);
+  const [only, setOnly] = useState(null);   // 오답만 다시 풀 때 그 단어들
   useEffect(() => { try { prefetchWords((pairs || []).filter(p => !p.audio).map(p => p.word)); } catch (e) {} }, [pairs && pairs.length]);
   const g = pool[idx % pool.length];
   const bestKey = g.id + "_" + (uid || "");
@@ -1319,6 +1341,11 @@ function GameStage({ stage, pairs, title, voice, uid, aid, limit, onBack, onDone
     onStart={() => setPlaying(true)} onBack={onBack} onClassic={onClassic}
     onShuffle={pool.length > 1 ? () => setIdx(n => (n + 1) % pool.length) : null} />;
   const C = g.Comp;
-  return <C key={g.id + round} pairs={pairs} title={title} voice={voice} uid={uid} bestKey={bestKey} label={g.name} icon={g.icon} skin={g.skin}
-    limit={limit} onBack={onBack} onDone={onDone} onAgain={() => setRound(r => r + 1)} />;
+  const retry = { only, onRetry: (wrong) => { setOnly(wrong.slice()); setRound(r => r + 1); } };
+  return <GameRetryCtx.Provider value={retry}>
+    {only && <div style={{ background: "#FBEFEC", color: "var(--danger)", fontWeight: 800, fontSize: 13, textAlign: "center", padding: "6px 10px", borderRadius: 10, marginBottom: 8 }}>
+      ❌ 틀린 단어 {only.length}개만 다시 풀어요 · 점수는 저장되지 않아요</div>}
+    <C key={g.id + round} pairs={pairs} title={title} voice={voice} uid={uid} bestKey={bestKey} label={g.name} icon={g.icon} skin={g.skin}
+      limit={limit} onBack={onBack} onDone={only ? () => {} : onDone} onAgain={() => { setOnly(null); setRound(r => r + 1); }} />
+  </GameRetryCtx.Provider>;
 }

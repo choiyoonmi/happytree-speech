@@ -362,6 +362,7 @@ function GameResult(_ref5) {
     onBack = _ref5.onBack,
     wrongLabel = _ref5.wrongLabel;
   var kin = isKin();
+  var retry = React.useContext(GameRetryCtx);
   useEffect(function () {
     GameSfx.win();
   }, []);
@@ -481,7 +482,26 @@ function GameResult(_ref5) {
         textAlign: "right"
       }
     }, p.kor));
-  })), /*#__PURE__*/React.createElement("div", {
+  })), retry.only && (!wrong || !wrong.length) && /*#__PURE__*/React.createElement("div", {
+    className: "card",
+    style: {
+      marginTop: 14,
+      textAlign: "center",
+      fontWeight: 800,
+      color: "var(--good,#2E7D5B)"
+    }
+  }, "\uD83C\uDFAF \uD2C0\uB838\uB358 \uB2E8\uC5B4\uB97C \uC774\uBC88\uC5D4 \uB2E4 \uB9DE\uD614\uC5B4\uC694!"), retry.onRetry && wrong && wrong.length > 0 && /*#__PURE__*/React.createElement("button", {
+    className: "btn full",
+    style: {
+      marginTop: 14,
+      background: "#D94A3D",
+      color: "#fff",
+      fontWeight: 800
+    },
+    onClick: function onClick() {
+      return retry.onRetry(wrong);
+    }
+  }, "\u274C \uD2C0\uB9B0 \uAC83\uB9CC \uB2E4\uC2DC \uD480\uAE30", kin ? "" : " (".concat(wrong.length, "\uAC1C)")), /*#__PURE__*/React.createElement("div", {
     className: "row",
     style: {
       gap: 8,
@@ -502,7 +522,7 @@ function GameResult(_ref5) {
       fontWeight: 800
     },
     onClick: onAgain
-  }, "\uD83D\uDD01 \uD55C \uD310 \uB354")));
+  }, "\uD83D\uDD01 ", retry.only ? "처음부터 한 판" : "한 판 더")));
 }
 var starsOf = function starsOf(c, t) {
   var p = t ? c / t : 0;
@@ -523,6 +543,25 @@ var sayWord = function sayWord(p, voice) {
     playModel(p.audio, p.word, voice);
   } catch (e) {}
 };
+
+/* ★오답만 다시 풀기(원장 2026-12-09 "클래스카드처럼 오답만 다시 풀기") — 결과 화면에서 누르면
+   같은 게임을 틀린 단어만으로 다시 한다. 보기(오답 보기)는 전체 단어에서 뽑아야 하니 pairs 는 그대로 두고
+   '문제로 낼 단어'만 only 로 좁힌다. 다시 푼 판은 점수를 저장하지 않는다(원래 판 기록이 그대로 남게). */
+var GameRetryCtx = React.createContext({
+  only: null,
+  onRetry: null
+});
+function gamePick(pairs, n, only) {
+  if (only && only.length) {
+    var set = new Set(only.map(function (p) {
+      return p.word;
+    }));
+    return shuffleArr(pairs.filter(function (p) {
+      return set.has(p.word);
+    }));
+  }
+  return shuffleArr(pairs).slice(0, n);
+}
 
 // 오답 보기: 뜻이 같은 단어는 빼고(정답이 둘 되면 안 된다), 서로도 겹치지 않게
 function gameDistractors(pairs, q, n) {
@@ -561,8 +600,10 @@ function WordRainPlay(_ref6) {
     onAgain = _ref6.onAgain;
   var kin = isKin();
   var bestKey = "rain_" + (uid || "");
+  var _React$useContext = React.useContext(GameRetryCtx),
+    only = _React$useContext.only;
   var _useState5 = useState(function () {
-      return shuffleArr(pairs).slice(0, limit || pairs.length).map(function (q) {
+      return gamePick(pairs, limit || pairs.length, only).map(function (q) {
         return _objectSpread(_objectSpread({}, q), {}, {
           options: shuffleArr([q.kor].concat(_toConsumableArray(gameDistractors(pairs, q, 3))))
         });
@@ -898,10 +939,12 @@ function SpellShooterPlay(_ref9) {
     onAgain = _ref9.onAgain;
   var kin = isKin();
   var bestKey = "shoot_" + (uid || "");
+  var _React$useContext2 = React.useContext(GameRetryCtx),
+    only = _React$useContext2.only;
   var _useState23 = useState(function () {
-      return shuffleArr(pairs.filter(function (p) {
+      return gamePick(pairs.filter(function (p) {
         return IS_LETTER.test(p.word);
-      })).slice(0, studyCount(pairs.length));
+      }), studyCount(pairs.length), only);
     }),
     _useState24 = _slicedToArray(_useState23, 1),
     qs = _useState24[0];
@@ -1941,8 +1984,10 @@ function MatchPlay(_ref14) {
 
 // 뜻 고르기 문제 묶음(두더지·풍선 공통)
 function useChoiceQs(pairs, limit) {
+  var _React$useContext3 = React.useContext(GameRetryCtx),
+    only = _React$useContext3.only;
   var _useState77 = useState(function () {
-      return shuffleArr(pairs).slice(0, limit || pairs.length).map(function (q) {
+      return gamePick(pairs, limit || pairs.length, only).map(function (q) {
         return _objectSpread(_objectSpread({}, q), {}, {
           options: shuffleArr([q.kor].concat(_toConsumableArray(gameDistractors(pairs, q, 3))))
         });
@@ -2504,10 +2549,12 @@ function BalloonPlay(_ref17) {
 
 // 스펠링 공통: 문제 고르기·뜻 카드
 function useSpellQs(pairs) {
+  var _React$useContext4 = React.useContext(GameRetryCtx),
+    only = _React$useContext4.only;
   var _useState101 = useState(function () {
-      return shuffleArr(pairs.filter(function (p) {
+      return gamePick(pairs.filter(function (p) {
         return IS_LETTER.test(p.word);
-      })).slice(0, studyCount(pairs.length));
+      }), studyCount(pairs.length), only);
     }),
     _useState102 = _slicedToArray(_useState101, 1),
     qs = _useState102[0];
@@ -3138,8 +3185,10 @@ function QuizRacePlay(_ref23) {
   var kin = isKin();
   var race = skin === "race" && !kin;
   var T = kin ? 25 : 10; // 한 문제 제한 시간(초)
+  var _React$useContext5 = React.useContext(GameRetryCtx),
+    only = _React$useContext5.only;
   var _useState127 = useState(function () {
-      return shuffleArr(pairs).slice(0, limit || pairs.length).map(function (q) {
+      return gamePick(pairs, limit || pairs.length, only).map(function (q) {
         var type = ["meaning", "english", "listen"][Math.floor(Math.random() * 3)];
         if (type === "english") {
           var seen = new Set([q.word.toLowerCase()]),
@@ -3610,6 +3659,10 @@ function GameStage(_ref24) {
     _useState142 = _slicedToArray(_useState141, 2),
     round = _useState142[0],
     setRound = _useState142[1];
+  var _useState143 = useState(null),
+    _useState144 = _slicedToArray(_useState143, 2),
+    only = _useState144[0],
+    setOnly = _useState144[1]; // 오답만 다시 풀 때 그 단어들
   useEffect(function () {
     try {
       prefetchWords((pairs || []).filter(function (p) {
@@ -3639,7 +3692,29 @@ function GameStage(_ref24) {
     } : null
   });
   var C = g.Comp;
-  return /*#__PURE__*/React.createElement(C, {
+  var retry = {
+    only: only,
+    onRetry: function onRetry(wrong) {
+      setOnly(wrong.slice());
+      setRound(function (r) {
+        return r + 1;
+      });
+    }
+  };
+  return /*#__PURE__*/React.createElement(GameRetryCtx.Provider, {
+    value: retry
+  }, only && /*#__PURE__*/React.createElement("div", {
+    style: {
+      background: "#FBEFEC",
+      color: "var(--danger)",
+      fontWeight: 800,
+      fontSize: 13,
+      textAlign: "center",
+      padding: "6px 10px",
+      borderRadius: 10,
+      marginBottom: 8
+    }
+  }, "\u274C \uD2C0\uB9B0 \uB2E8\uC5B4 ", only.length, "\uAC1C\uB9CC \uB2E4\uC2DC \uD480\uC5B4\uC694 \xB7 \uC810\uC218\uB294 \uC800\uC7A5\uB418\uC9C0 \uC54A\uC544\uC694"), /*#__PURE__*/React.createElement(C, {
     key: g.id + round,
     pairs: pairs,
     title: title,
@@ -3651,11 +3726,12 @@ function GameStage(_ref24) {
     skin: g.skin,
     limit: limit,
     onBack: onBack,
-    onDone: onDone,
+    onDone: only ? function () {} : onDone,
     onAgain: function onAgain() {
-      return setRound(function (r) {
+      setOnly(null);
+      setRound(function (r) {
         return r + 1;
       });
     }
-  });
+  }));
 }

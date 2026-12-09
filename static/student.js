@@ -1232,15 +1232,15 @@ function VocabSetStudy({ assignment, student, voice, onClose }) {
     ? game("flash", null, () => saveFlash())
     : <Flashcards pairs={pairs} title={cur.title} label="카드 암기" voice={voice} onBack={backToModes} onDone={saveFlash} />;
   if (mode === "choice") return quizPairs.length >= 4
-    ? (classic ? <ChoiceQuiz pairs={quizPairs} title={cur.title} label="뜻 고르기" onBack={backToModes} onDone={saveResult} limit={studyCount(quizPairs.length)} />
+    ? (classic ? <RetryQuiz Comp={ChoiceQuiz} pairs={quizPairs} title={cur.title} label="뜻 고르기" onBack={backToModes} onDone={saveResult} limit={studyCount(quizPairs.length)} />
                : game("choice", studyCount(quizPairs.length), saveResult))
     : needMeaning("뜻 고르기");
   if (mode === "spell") return quizPairs.length >= 1
-    ? (classic ? <SpellQuiz pairs={quizPairs} title={cur.title} label="스펠링" onBack={backToModes} onDone={saveResult} />
+    ? (classic ? <RetryQuiz Comp={SpellQuiz} pairs={quizPairs} title={cur.title} label="스펠링" onBack={backToModes} onDone={saveResult} />
                : game("spell", null, saveResult))
     : needMeaning("스펠링");
   if (mode === "test") return quizPairs.length >= 4
-    ? (classic ? <ChoiceQuiz pairs={quizPairs} title={cur.title} label="미니 테스트" onBack={backToModes} onDone={saveResult} limit={Math.min(20, studyCount(quizPairs.length))} />
+    ? (classic ? <RetryQuiz Comp={ChoiceQuiz} pairs={quizPairs} title={cur.title} label="미니 테스트" onBack={backToModes} onDone={saveResult} limit={Math.min(20, studyCount(quizPairs.length))} />
                : game("test", Math.min(20, studyCount(quizPairs.length)), saveResult))
     : needMeaning("미니 테스트");
 
@@ -1331,8 +1331,19 @@ function Flashcards({ pairs, title, voice, onBack, onDone, label }) {
   </>;
 }
 
-function ChoiceQuiz({ pairs, title, onBack, onDone, limit, label }) {
-  const [qs] = useState(() => shuffleArr(pairs).slice(0, limit || pairs.length).map(q => {
+/* 차분하게 풀기에도 오답만 다시 풀기(2026-12-09) — only 가 있으면 그 단어만 문제로, 보기는 전체에서. 다시 푼 판은 저장 안 함. */
+function RetryQuiz({ Comp, pairs, onDone, ...rest }) {
+  const [only, setOnly] = useState(null);
+  const [n, setN] = useState(0);
+  return <>
+    {only && <div style={{ background: "#FBEFEC", color: "var(--danger)", fontWeight: 800, fontSize: 13, textAlign: "center", padding: "6px 10px", borderRadius: 10, marginBottom: 8 }}>
+      ❌ 틀린 단어 {only.length}개만 다시 풀어요 · 점수는 저장되지 않아요</div>}
+    <Comp key={n} pairs={pairs} only={only} onDone={only ? () => {} : onDone} {...rest}
+      onRetryWrong={(w) => { setOnly(w.slice()); setN(x => x + 1); }} />
+  </>;
+}
+function ChoiceQuiz({ pairs, title, onBack, onDone, limit, label, only, onRetryWrong }) {
+  const [qs] = useState(() => (only ? shuffleArr(pairs.filter(p => only.some(o => o.word === p.word))) : shuffleArr(pairs).slice(0, limit || pairs.length)).map(q => {
     const others = shuffleArr(pairs.filter(p => p !== q)).slice(0, 3).map(p => p.kor);
     return { ...q, options: shuffleArr([q.kor, ...others]) };
   }));
@@ -1356,7 +1367,7 @@ function ChoiceQuiz({ pairs, title, onBack, onDone, limit, label }) {
     }, 620);
   };
 
-  if (phase === "result") return <QuizResult title={title} label={label} score={score} total={qs.length} wrong={wrong} onBack={onBack} />;
+  if (phase === "result") return <QuizResult title={title} label={label} score={score} total={qs.length} wrong={wrong} onBack={onBack} onRetryWrong={onRetryWrong} retried={!!only} />;
 
   return <>
     <button onClick={onBack} style={{ background:"none", color:"var(--navy)", fontWeight:700, marginBottom:10 }}>‹ 모드 선택</button>
@@ -1378,8 +1389,8 @@ function ChoiceQuiz({ pairs, title, onBack, onDone, limit, label }) {
   </>;
 }
 
-function SpellQuiz({ pairs, title, onBack, onDone, label }) {
-  const [qs] = useState(() => shuffleArr(pairs).slice(0, studyCount(pairs.length)));
+function SpellQuiz({ pairs, title, onBack, onDone, label, only, onRetryWrong }) {
+  const [qs] = useState(() => only ? shuffleArr(pairs.filter(p => only.some(o => o.word === p.word))) : shuffleArr(pairs).slice(0, studyCount(pairs.length)));
   const [i, setI] = useState(0);
   const [val, setVal] = useState("");
   const [score, setScore] = useState(0);
@@ -1406,7 +1417,7 @@ function SpellQuiz({ pairs, title, onBack, onDone, label }) {
     setTimeout(() => next(score + 1), 850);
   };
 
-  if (phase === "result") return <QuizResult title={title} label={label} score={score} total={qs.length} wrong={wrong} onBack={onBack} />;
+  if (phase === "result") return <QuizResult title={title} label={label} score={score} total={qs.length} wrong={wrong} onBack={onBack} onRetryWrong={onRetryWrong} retried={!!only} />;
 
   return <>
     <button onClick={onBack} style={{ background:"none", color:"var(--navy)", fontWeight:700, marginBottom:10 }}>‹ 모드 선택</button>
@@ -1429,7 +1440,7 @@ function SpellQuiz({ pairs, title, onBack, onDone, label }) {
   </>;
 }
 
-function QuizResult({ title, score, total, wrong, onBack, label }) {
+function QuizResult({ title, score, total, wrong, onBack, label, onRetryWrong, retried }) {
   const pct = total ? Math.round(score * 100 / total) : 0;
   return <>
     <div className="card" style={{ textAlign:"center", padding:24, background:"var(--green-bg,#E7F1EA)", borderColor:"var(--green-line,#BFE0CC)" }}>
@@ -1451,6 +1462,9 @@ function QuizResult({ title, score, total, wrong, onBack, label }) {
         </div>
       ))}
     </>}
+    {retried && !wrong.length && <div className="card" style={{ marginTop:14, textAlign:"center", fontWeight:800, color:"var(--good,#2E7D5B)" }}>🎯 틀렸던 단어를 이번엔 다 맞혔어요!</div>}
+    {onRetryWrong && wrong.length > 0 && <button className="btn full" style={{ marginTop:14, background:"#D94A3D", color:"#fff", fontWeight:800 }}
+      onClick={() => onRetryWrong(wrong)}>❌ 틀린 것만 다시 풀기{isKin() ? "" : ` (${wrong.length}개)`}</button>}
     <button className="btn full" style={{ marginTop:14 }} onClick={onBack}>모드 선택으로</button>
   </>;
 }

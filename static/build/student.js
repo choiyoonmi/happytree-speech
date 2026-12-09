@@ -2,6 +2,10 @@
 "use strict";
 
 function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function (o) { return typeof o; } : function (o) { return o && "function" == typeof Symbol && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o; }, _typeof(o); }
+var _excluded = ["Comp", "pairs", "onDone"];
+function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
+function _objectWithoutProperties(source, excluded) { if (source == null) return {}; var target = _objectWithoutPropertiesLoose(source, excluded); var key, i; if (Object.getOwnPropertySymbols) { var sourceSymbolKeys = Object.getOwnPropertySymbols(source); for (i = 0; i < sourceSymbolKeys.length; i++) { key = sourceSymbolKeys[i]; if (excluded.indexOf(key) >= 0) continue; if (!Object.prototype.propertyIsEnumerable.call(source, key)) continue; target[key] = source[key]; } } return target; }
+function _objectWithoutPropertiesLoose(source, excluded) { if (source == null) return {}; var target = {}; var sourceKeys = Object.keys(source); var key, i; for (i = 0; i < sourceKeys.length; i++) { key = sourceKeys[i]; if (excluded.indexOf(key) >= 0) continue; target[key] = source[key]; } return target; }
 function _toConsumableArray(arr) { return _arrayWithoutHoles(arr) || _iterableToArray(arr) || _unsupportedIterableToArray(arr) || _nonIterableSpread(); }
 function _nonIterableSpread() { throw new TypeError("Invalid attempt to spread non-iterable instance.\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method."); }
 function _iterableToArray(iter) { if (typeof Symbol !== "undefined" && iter[Symbol.iterator] != null || iter["@@iterator"] != null) return Array.from(iter); }
@@ -3167,7 +3171,8 @@ function VocabSetStudy(_ref26) {
     onBack: backToModes,
     onDone: saveFlash
   });
-  if (mode === "choice") return quizPairs.length >= 4 ? classic ? /*#__PURE__*/React.createElement(ChoiceQuiz, {
+  if (mode === "choice") return quizPairs.length >= 4 ? classic ? /*#__PURE__*/React.createElement(RetryQuiz, {
+    Comp: ChoiceQuiz,
     pairs: quizPairs,
     title: cur.title,
     label: "\uB73B \uACE0\uB974\uAE30",
@@ -3175,14 +3180,16 @@ function VocabSetStudy(_ref26) {
     onDone: saveResult,
     limit: studyCount(quizPairs.length)
   }) : game("choice", studyCount(quizPairs.length), saveResult) : needMeaning("뜻 고르기");
-  if (mode === "spell") return quizPairs.length >= 1 ? classic ? /*#__PURE__*/React.createElement(SpellQuiz, {
+  if (mode === "spell") return quizPairs.length >= 1 ? classic ? /*#__PURE__*/React.createElement(RetryQuiz, {
+    Comp: SpellQuiz,
     pairs: quizPairs,
     title: cur.title,
     label: "\uC2A4\uD3A0\uB9C1",
     onBack: backToModes,
     onDone: saveResult
   }) : game("spell", null, saveResult) : needMeaning("스펠링");
-  if (mode === "test") return quizPairs.length >= 4 ? classic ? /*#__PURE__*/React.createElement(ChoiceQuiz, {
+  if (mode === "test") return quizPairs.length >= 4 ? classic ? /*#__PURE__*/React.createElement(RetryQuiz, {
+    Comp: ChoiceQuiz,
     pairs: quizPairs,
     title: cur.title,
     label: "\uBBF8\uB2C8 \uD14C\uC2A4\uD2B8",
@@ -3492,15 +3499,61 @@ function Flashcards(_ref30) {
     }
   }, "\uB2E4\uC74C")));
 }
-function ChoiceQuiz(_ref31) {
-  var pairs = _ref31.pairs,
-    title = _ref31.title,
-    onBack = _ref31.onBack,
+
+/* 차분하게 풀기에도 오답만 다시 풀기(2026-12-09) — only 가 있으면 그 단어만 문제로, 보기는 전체에서. 다시 푼 판은 저장 안 함. */
+function RetryQuiz(_ref31) {
+  var Comp = _ref31.Comp,
+    pairs = _ref31.pairs,
     onDone = _ref31.onDone,
-    limit = _ref31.limit,
-    label = _ref31.label;
-  var _useState97 = useState(function () {
-      return shuffleArr(pairs).slice(0, limit || pairs.length).map(function (q) {
+    rest = _objectWithoutProperties(_ref31, _excluded);
+  var _useState97 = useState(null),
+    _useState98 = _slicedToArray(_useState97, 2),
+    only = _useState98[0],
+    setOnly = _useState98[1];
+  var _useState99 = useState(0),
+    _useState100 = _slicedToArray(_useState99, 2),
+    n = _useState100[0],
+    setN = _useState100[1];
+  return /*#__PURE__*/React.createElement(React.Fragment, null, only && /*#__PURE__*/React.createElement("div", {
+    style: {
+      background: "#FBEFEC",
+      color: "var(--danger)",
+      fontWeight: 800,
+      fontSize: 13,
+      textAlign: "center",
+      padding: "6px 10px",
+      borderRadius: 10,
+      marginBottom: 8
+    }
+  }, "\u274C \uD2C0\uB9B0 \uB2E8\uC5B4 ", only.length, "\uAC1C\uB9CC \uB2E4\uC2DC \uD480\uC5B4\uC694 \xB7 \uC810\uC218\uB294 \uC800\uC7A5\uB418\uC9C0 \uC54A\uC544\uC694"), /*#__PURE__*/React.createElement(Comp, _extends({
+    key: n,
+    pairs: pairs,
+    only: only,
+    onDone: only ? function () {} : onDone
+  }, rest, {
+    onRetryWrong: function onRetryWrong(w) {
+      setOnly(w.slice());
+      setN(function (x) {
+        return x + 1;
+      });
+    }
+  })));
+}
+function ChoiceQuiz(_ref32) {
+  var pairs = _ref32.pairs,
+    title = _ref32.title,
+    onBack = _ref32.onBack,
+    onDone = _ref32.onDone,
+    limit = _ref32.limit,
+    label = _ref32.label,
+    only = _ref32.only,
+    onRetryWrong = _ref32.onRetryWrong;
+  var _useState101 = useState(function () {
+      return (only ? shuffleArr(pairs.filter(function (p) {
+        return only.some(function (o) {
+          return o.word === p.word;
+        });
+      })) : shuffleArr(pairs).slice(0, limit || pairs.length)).map(function (q) {
         var others = shuffleArr(pairs.filter(function (p) {
           return p !== q;
         })).slice(0, 3).map(function (p) {
@@ -3511,28 +3564,28 @@ function ChoiceQuiz(_ref31) {
         });
       });
     }),
-    _useState98 = _slicedToArray(_useState97, 1),
-    qs = _useState98[0];
-  var _useState99 = useState(0),
-    _useState100 = _slicedToArray(_useState99, 2),
-    i = _useState100[0],
-    setI = _useState100[1];
-  var _useState101 = useState(0),
-    _useState102 = _slicedToArray(_useState101, 2),
-    score = _useState102[0],
-    setScore = _useState102[1];
-  var _useState103 = useState(null),
+    _useState102 = _slicedToArray(_useState101, 1),
+    qs = _useState102[0];
+  var _useState103 = useState(0),
     _useState104 = _slicedToArray(_useState103, 2),
-    picked = _useState104[0],
-    setPicked = _useState104[1];
-  var _useState105 = useState([]),
+    i = _useState104[0],
+    setI = _useState104[1];
+  var _useState105 = useState(0),
     _useState106 = _slicedToArray(_useState105, 2),
-    wrong = _useState106[0],
-    setWrong = _useState106[1];
-  var _useState107 = useState("q"),
+    score = _useState106[0],
+    setScore = _useState106[1];
+  var _useState107 = useState(null),
     _useState108 = _slicedToArray(_useState107, 2),
-    phase = _useState108[0],
-    setPhase = _useState108[1];
+    picked = _useState108[0],
+    setPicked = _useState108[1];
+  var _useState109 = useState([]),
+    _useState110 = _slicedToArray(_useState109, 2),
+    wrong = _useState110[0],
+    setWrong = _useState110[1];
+  var _useState111 = useState("q"),
+    _useState112 = _slicedToArray(_useState111, 2),
+    phase = _useState112[0],
+    setPhase = _useState112[1];
   var q = qs[i];
   var choose = function choose(opt) {
     if (picked != null) return;
@@ -3559,7 +3612,9 @@ function ChoiceQuiz(_ref31) {
     score: score,
     total: qs.length,
     wrong: wrong,
-    onBack: onBack
+    onBack: onBack,
+    onRetryWrong: onRetryWrong,
+    retried: !!only
   });
   return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
     onClick: onBack,
@@ -3626,41 +3681,47 @@ function ChoiceQuiz(_ref31) {
     }, opt);
   })));
 }
-function SpellQuiz(_ref32) {
-  var pairs = _ref32.pairs,
-    title = _ref32.title,
-    onBack = _ref32.onBack,
-    onDone = _ref32.onDone,
-    label = _ref32.label;
-  var _useState109 = useState(function () {
-      return shuffleArr(pairs).slice(0, studyCount(pairs.length));
+function SpellQuiz(_ref33) {
+  var pairs = _ref33.pairs,
+    title = _ref33.title,
+    onBack = _ref33.onBack,
+    onDone = _ref33.onDone,
+    label = _ref33.label,
+    only = _ref33.only,
+    onRetryWrong = _ref33.onRetryWrong;
+  var _useState113 = useState(function () {
+      return only ? shuffleArr(pairs.filter(function (p) {
+        return only.some(function (o) {
+          return o.word === p.word;
+        });
+      })) : shuffleArr(pairs).slice(0, studyCount(pairs.length));
     }),
-    _useState110 = _slicedToArray(_useState109, 1),
-    qs = _useState110[0];
-  var _useState111 = useState(0),
-    _useState112 = _slicedToArray(_useState111, 2),
-    i = _useState112[0],
-    setI = _useState112[1];
-  var _useState113 = useState(""),
-    _useState114 = _slicedToArray(_useState113, 2),
-    val = _useState114[0],
-    setVal = _useState114[1];
+    _useState114 = _slicedToArray(_useState113, 1),
+    qs = _useState114[0];
   var _useState115 = useState(0),
     _useState116 = _slicedToArray(_useState115, 2),
-    score = _useState116[0],
-    setScore = _useState116[1];
-  var _useState117 = useState(null),
+    i = _useState116[0],
+    setI = _useState116[1];
+  var _useState117 = useState(""),
     _useState118 = _slicedToArray(_useState117, 2),
-    checked = _useState118[0],
-    setChecked = _useState118[1]; // null | "ok" | "no"
-  var _useState119 = useState([]),
+    val = _useState118[0],
+    setVal = _useState118[1];
+  var _useState119 = useState(0),
     _useState120 = _slicedToArray(_useState119, 2),
-    wrong = _useState120[0],
-    setWrong = _useState120[1];
-  var _useState121 = useState("q"),
+    score = _useState120[0],
+    setScore = _useState120[1];
+  var _useState121 = useState(null),
     _useState122 = _slicedToArray(_useState121, 2),
-    phase = _useState122[0],
-    setPhase = _useState122[1];
+    checked = _useState122[0],
+    setChecked = _useState122[1]; // null | "ok" | "no"
+  var _useState123 = useState([]),
+    _useState124 = _slicedToArray(_useState123, 2),
+    wrong = _useState124[0],
+    setWrong = _useState124[1];
+  var _useState125 = useState("q"),
+    _useState126 = _slicedToArray(_useState125, 2),
+    phase = _useState126[0],
+    setPhase = _useState126[1];
   var q = qs[i];
   var norm = function norm(s) {
     return (s || "").trim().toLowerCase();
@@ -3703,7 +3764,9 @@ function SpellQuiz(_ref32) {
     score: score,
     total: qs.length,
     wrong: wrong,
-    onBack: onBack
+    onBack: onBack,
+    onRetryWrong: onRetryWrong,
+    retried: !!only
   });
   return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
     onClick: onBack,
@@ -3787,13 +3850,15 @@ function SpellQuiz(_ref32) {
     disabled: checked === "ok"
   }, checked === "no" ? i + 1 >= qs.length ? "결과 보기" : "다음 ›" : "확인"));
 }
-function QuizResult(_ref33) {
-  var title = _ref33.title,
-    score = _ref33.score,
-    total = _ref33.total,
-    wrong = _ref33.wrong,
-    onBack = _ref33.onBack,
-    label = _ref33.label;
+function QuizResult(_ref34) {
+  var title = _ref34.title,
+    score = _ref34.score,
+    total = _ref34.total,
+    wrong = _ref34.wrong,
+    onBack = _ref34.onBack,
+    label = _ref34.label,
+    onRetryWrong = _ref34.onRetryWrong,
+    retried = _ref34.retried;
   var pct = total ? Math.round(score * 100 / total) : 0;
   return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "card",
@@ -3863,7 +3928,26 @@ function QuizResult(_ref33) {
     }, p.word), /*#__PURE__*/React.createElement("span", {
       className: "muted"
     }, p.kor));
-  })), /*#__PURE__*/React.createElement("button", {
+  })), retried && !wrong.length && /*#__PURE__*/React.createElement("div", {
+    className: "card",
+    style: {
+      marginTop: 14,
+      textAlign: "center",
+      fontWeight: 800,
+      color: "var(--good,#2E7D5B)"
+    }
+  }, "\uD83C\uDFAF \uD2C0\uB838\uB358 \uB2E8\uC5B4\uB97C \uC774\uBC88\uC5D4 \uB2E4 \uB9DE\uD614\uC5B4\uC694!"), onRetryWrong && wrong.length > 0 && /*#__PURE__*/React.createElement("button", {
+    className: "btn full",
+    style: {
+      marginTop: 14,
+      background: "#D94A3D",
+      color: "#fff",
+      fontWeight: 800
+    },
+    onClick: function onClick() {
+      return onRetryWrong(wrong);
+    }
+  }, "\u274C \uD2C0\uB9B0 \uAC83\uB9CC \uB2E4\uC2DC \uD480\uAE30", isKin() ? "" : " (".concat(wrong.length, "\uAC1C)")), /*#__PURE__*/React.createElement("button", {
     className: "btn full",
     style: {
       marginTop: 14
@@ -3874,19 +3958,19 @@ function QuizResult(_ref33) {
 
 // ---------- 권말 진급 시험 (온라인 자동채점 + 성적표) ----------
 
-function ExamPlay(_ref34) {
-  var assignment = _ref34.assignment,
-    student = _ref34.student,
-    onClose = _ref34.onClose;
+function ExamPlay(_ref35) {
+  var assignment = _ref35.assignment,
+    student = _ref35.student,
+    onClose = _ref35.onClose;
   // 목록 응답엔 시험 문제은행이 빠져 있으니(로그인 경량화), 응시할 때만 전체를 받아온다.
-  var _useState123 = useState(assignment.items && assignment.items.length ? assignment : null),
-    _useState124 = _slicedToArray(_useState123, 2),
-    full = _useState124[0],
-    setFull = _useState124[1];
-  var _useState125 = useState(""),
-    _useState126 = _slicedToArray(_useState125, 2),
-    err = _useState126[0],
-    setErr = _useState126[1];
+  var _useState127 = useState(assignment.items && assignment.items.length ? assignment : null),
+    _useState128 = _slicedToArray(_useState127, 2),
+    full = _useState128[0],
+    setFull = _useState128[1];
+  var _useState129 = useState(""),
+    _useState130 = _slicedToArray(_useState129, 2),
+    err = _useState130[0],
+    setErr = _useState130[1];
   useEffect(function () {
     if (full) return;
     apiGet("/assignment/".concat(assignment.id)).then(setFull)["catch"](function () {
@@ -3917,10 +4001,10 @@ function ExamPlay(_ref34) {
     onClose: onClose
   });
 }
-function ExamQuiz(_ref35) {
-  var assignment = _ref35.assignment,
-    student = _ref35.student,
-    onClose = _ref35.onClose;
+function ExamQuiz(_ref36) {
+  var assignment = _ref36.assignment,
+    student = _ref36.student,
+    onClose = _ref36.onClose;
   var a = assignment;
   var pool = (a.items || []).map(function (w, i) {
     return {
@@ -3965,7 +4049,7 @@ function ExamQuiz(_ref35) {
     if (!re.test(ex)) return null;
     return ex.replace(re, "______");
   };
-  var _useState127 = useState(function () {
+  var _useState131 = useState(function () {
       var sh = shuffleArr(pool).slice(0, NQ);
       var types = ["choice", "write", "clozeChoice", "clozeWrite"];
       return sh.map(function (p, idx) {
@@ -4018,50 +4102,50 @@ function ExamQuiz(_ref35) {
         };
       });
     }),
-    _useState128 = _slicedToArray(_useState127, 1),
-    qs = _useState128[0];
+    _useState132 = _slicedToArray(_useState131, 1),
+    qs = _useState132[0];
   var t0 = useRef(Date.now());
-  var _useState129 = useState(0),
-    _useState130 = _slicedToArray(_useState129, 2),
-    i = _useState130[0],
-    setI = _useState130[1];
-  var _useState131 = useState(""),
-    _useState132 = _slicedToArray(_useState131, 2),
-    val = _useState132[0],
-    setVal = _useState132[1];
-  var _useState133 = useState(null),
+  var _useState133 = useState(0),
     _useState134 = _slicedToArray(_useState133, 2),
-    picked = _useState134[0],
-    setPicked = _useState134[1];
-  var _useState135 = useState(0),
+    i = _useState134[0],
+    setI = _useState134[1];
+  var _useState135 = useState(""),
     _useState136 = _slicedToArray(_useState135, 2),
-    correct = _useState136[0],
-    setCorrect = _useState136[1];
-  var _useState137 = useState({
+    val = _useState136[0],
+    setVal = _useState136[1];
+  var _useState137 = useState(null),
+    _useState138 = _slicedToArray(_useState137, 2),
+    picked = _useState138[0],
+    setPicked = _useState138[1];
+  var _useState139 = useState(0),
+    _useState140 = _slicedToArray(_useState139, 2),
+    correct = _useState140[0],
+    setCorrect = _useState140[1];
+  var _useState141 = useState({
       choice: [0, 0],
       write: [0, 0],
       clozeChoice: [0, 0],
       clozeWrite: [0, 0]
     }),
-    _useState138 = _slicedToArray(_useState137, 2),
-    byType = _useState138[0],
-    setByType = _useState138[1];
-  var _useState139 = useState("q"),
-    _useState140 = _slicedToArray(_useState139, 2),
-    phase = _useState140[0],
-    setPhase = _useState140[1];
-  var _useState141 = useState(null),
     _useState142 = _slicedToArray(_useState141, 2),
-    report = _useState142[0],
-    setReport = _useState142[1];
-  var _useState143 = useState([]),
+    byType = _useState142[0],
+    setByType = _useState142[1];
+  var _useState143 = useState("q"),
     _useState144 = _slicedToArray(_useState143, 2),
-    wrong = _useState144[0],
-    setWrong = _useState144[1];
-  var _useState145 = useState([]),
+    phase = _useState144[0],
+    setPhase = _useState144[1];
+  var _useState145 = useState(null),
     _useState146 = _slicedToArray(_useState145, 2),
-    used = _useState146[0],
-    setUsed = _useState146[1];
+    report = _useState146[0],
+    setReport = _useState146[1];
+  var _useState147 = useState([]),
+    _useState148 = _slicedToArray(_useState147, 2),
+    wrong = _useState148[0],
+    setWrong = _useState148[1];
+  var _useState149 = useState([]),
+    _useState150 = _slicedToArray(_useState149, 2),
+    used = _useState150[0],
+    setUsed = _useState150[1];
   var q = qs[i];
   var isChoice = q && (q.type === "choice" || q.type === "clozeChoice");
   var useTiles = tileMode && q && !isChoice && (q.tiles || []).length > 0;
@@ -4085,7 +4169,7 @@ function ExamQuiz(_ref35) {
     pingActivity(student.id, "test", a.title);
   }, []);
   var finish = /*#__PURE__*/function () {
-    var _ref36 = _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee13(nc, bt) {
+    var _ref37 = _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee13(nc, bt) {
       var seconds, byTypeScore, rep;
       return _regeneratorRuntime().wrap(function _callee13$(_context16) {
         while (1) switch (_context16.prev = _context16.next) {
@@ -4128,7 +4212,7 @@ function ExamQuiz(_ref35) {
       }, _callee13, null, [[4, 13]]);
     }));
     return function finish(_x4, _x5) {
-      return _ref36.apply(this, arguments);
+      return _ref37.apply(this, arguments);
     };
   }();
   var advance = function advance(ok) {
@@ -4381,12 +4465,12 @@ function ExamQuiz(_ref35) {
     disabled: picked != null
   }, "\uD655\uC778"))));
 }
-function ExamReport(_ref37) {
-  var report = _ref37.report,
-    title = _ref37.title,
-    pass = _ref37.pass,
-    wrong = _ref37.wrong,
-    onClose = _ref37.onClose;
+function ExamReport(_ref38) {
+  var report = _ref38.report,
+    title = _ref38.title,
+    pass = _ref38.pass,
+    wrong = _ref38.wrong,
+    onClose = _ref38.onClose;
   var r = report;
   if (!r) return /*#__PURE__*/React.createElement("div", {
     className: "card"
@@ -4657,57 +4741,57 @@ function makeBattleMusic() {
     }
   };
 }
-function BattlePlayer(_ref38) {
-  var initialCode = _ref38.initialCode,
-    onExit = _ref38.onExit;
-  var _useState147 = useState((initialCode || "").toUpperCase()),
-    _useState148 = _slicedToArray(_useState147, 2),
-    code = _useState148[0],
-    setCode = _useState148[1];
-  var _useState149 = useState(""),
-    _useState150 = _slicedToArray(_useState149, 2),
-    name = _useState150[0],
-    setName = _useState150[1];
-  var _useState151 = useState("join"),
+function BattlePlayer(_ref39) {
+  var initialCode = _ref39.initialCode,
+    onExit = _ref39.onExit;
+  var _useState151 = useState((initialCode || "").toUpperCase()),
     _useState152 = _slicedToArray(_useState151, 2),
-    phase = _useState152[0],
-    setPhase = _useState152[1]; // join|connecting|lobby|question|answered|reveal|end|closed
+    code = _useState152[0],
+    setCode = _useState152[1];
   var _useState153 = useState(""),
     _useState154 = _slicedToArray(_useState153, 2),
-    err = _useState154[0],
-    setErr = _useState154[1];
-  var _useState155 = useState(null),
+    name = _useState154[0],
+    setName = _useState154[1];
+  var _useState155 = useState("join"),
     _useState156 = _slicedToArray(_useState155, 2),
-    q = _useState156[0],
-    setQ = _useState156[1];
-  var _useState157 = useState(null),
+    phase = _useState156[0],
+    setPhase = _useState156[1]; // join|connecting|lobby|question|answered|reveal|end|closed
+  var _useState157 = useState(""),
     _useState158 = _slicedToArray(_useState157, 2),
-    picked = _useState158[0],
-    setPicked = _useState158[1];
+    err = _useState158[0],
+    setErr = _useState158[1];
   var _useState159 = useState(null),
     _useState160 = _slicedToArray(_useState159, 2),
-    result = _useState160[0],
-    setResult = _useState160[1];
+    q = _useState160[0],
+    setQ = _useState160[1];
   var _useState161 = useState(null),
     _useState162 = _slicedToArray(_useState161, 2),
-    reveal = _useState162[0],
-    setReveal = _useState162[1];
-  var _useState163 = useState([]),
+    picked = _useState162[0],
+    setPicked = _useState162[1];
+  var _useState163 = useState(null),
     _useState164 = _slicedToArray(_useState163, 2),
-    board = _useState164[0],
-    setBoard = _useState164[1];
-  var _useState165 = useState(0),
+    result = _useState164[0],
+    setResult = _useState164[1];
+  var _useState165 = useState(null),
     _useState166 = _slicedToArray(_useState165, 2),
-    score = _useState166[0],
-    setScore = _useState166[1];
-  var _useState167 = useState(0),
+    reveal = _useState166[0],
+    setReveal = _useState166[1];
+  var _useState167 = useState([]),
     _useState168 = _slicedToArray(_useState167, 2),
-    tleft = _useState168[0],
-    setTleft = _useState168[1];
-  var _useState169 = useState(false),
+    board = _useState168[0],
+    setBoard = _useState168[1];
+  var _useState169 = useState(0),
     _useState170 = _slicedToArray(_useState169, 2),
-    muted = _useState170[0],
-    setMuted = _useState170[1];
+    score = _useState170[0],
+    setScore = _useState170[1];
+  var _useState171 = useState(0),
+    _useState172 = _slicedToArray(_useState171, 2),
+    tleft = _useState172[0],
+    setTleft = _useState172[1];
+  var _useState173 = useState(false),
+    _useState174 = _slicedToArray(_useState173, 2),
+    muted = _useState174[0],
+    setMuted = _useState174[1];
   var wsRef = useRef(null);
   var musicRef = useRef(null);
   useEffect(function () {
@@ -5226,27 +5310,27 @@ function BattlePlayer(_ref38) {
 
 // ---------- 학생 로그인 ----------
 // 선생님 화면은 이제 /admin.html 로 따로 나갔다. 여기서는 학생만 받는다.
-function Login(_ref39) {
-  var onStudent = _ref39.onStudent,
-    onBattle = _ref39.onBattle;
-  var _useState171 = useState(""),
-    _useState172 = _slicedToArray(_useState171, 2),
-    sid = _useState172[0],
-    setSid = _useState172[1];
-  var _useState173 = useState(""),
-    _useState174 = _slicedToArray(_useState173, 2),
-    spw = _useState174[0],
-    setSpw = _useState174[1];
+function Login(_ref40) {
+  var onStudent = _ref40.onStudent,
+    onBattle = _ref40.onBattle;
   var _useState175 = useState(""),
     _useState176 = _slicedToArray(_useState175, 2),
-    err = _useState176[0],
-    setErr = _useState176[1];
-  var _useState177 = useState(false),
+    sid = _useState176[0],
+    setSid = _useState176[1];
+  var _useState177 = useState(""),
     _useState178 = _slicedToArray(_useState177, 2),
-    busy = _useState178[0],
-    setBusy = _useState178[1];
+    spw = _useState178[0],
+    setSpw = _useState178[1];
+  var _useState179 = useState(""),
+    _useState180 = _slicedToArray(_useState179, 2),
+    err = _useState180[0],
+    setErr = _useState180[1];
+  var _useState181 = useState(false),
+    _useState182 = _slicedToArray(_useState181, 2),
+    busy = _useState182[0],
+    setBusy = _useState182[1];
   var go = /*#__PURE__*/function () {
-    var _ref40 = _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee14() {
+    var _ref41 = _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee14() {
       var r;
       return _regeneratorRuntime().wrap(function _callee14$(_context17) {
         while (1) switch (_context17.prev = _context17.next) {
@@ -5278,7 +5362,7 @@ function Login(_ref39) {
       }, _callee14, null, [[2, 10]]);
     }));
     return function go() {
-      return _ref40.apply(this, arguments);
+      return _ref41.apply(this, arguments);
     };
   }();
   return /*#__PURE__*/React.createElement("div", {
@@ -5390,9 +5474,9 @@ function Login(_ref39) {
    배소이 아이디로 다른 아이가 집에서 트리톡 6개를 했다. 학생이 여기서 아이디를 직접 칠 수 있으면 친구 아이디로도 들어간다.
    그래서 학생 로그인 칸을 없애고, 포털이 넘겨 준 ?sid= 로만 들어온다. 실패하면 칸 대신 포털로 돌려보낸다.
    (예전 Login 화면은 남겨 두되 쓰지 않는다 — 선생님은 /admin.html 로 따로 들어간다.) */
-function PortalOnly(_ref41) {
-  var failed = _ref41.failed,
-    onBattle = _ref41.onBattle;
+function PortalOnly(_ref42) {
+  var failed = _ref42.failed,
+    onBattle = _ref42.onBattle;
   /* ★2026-12-03 원장 "입장권 지나면 바로 포털로": 예전에 열어 둔 트리톡 창을 다시 열면 입장권(15분)이 지나 있어
      '로그인이 안 됐어요'에서 학생이 버튼을 한 번 더 눌러야 했다(12/2~3 위지유·htt099·박민아). 입장권 문제일 때만
      잠깐 알려 주고 포털로 보낸다(replace — 뒤로 가기로 이 화면에 안 돌아오게). 연결 실패·로그인 실패는 그대로 둔다. */
@@ -5620,18 +5704,18 @@ function App() {
   var params = new URLSearchParams(location.search);
   var battleParam = params.get("battle") || "";
   var autoSid = (params.get("sid") || "").trim();
-  var _useState179 = useState(battleParam ? "battle" : autoSid ? "autologin" : null),
-    _useState180 = _slicedToArray(_useState179, 2),
-    role = _useState180[0],
-    setRole = _useState180[1];
-  var _useState181 = useState(null),
-    _useState182 = _slicedToArray(_useState181, 2),
-    student = _useState182[0],
-    setStudent = _useState182[1];
-  var _useState183 = useState(false),
+  var _useState183 = useState(battleParam ? "battle" : autoSid ? "autologin" : null),
     _useState184 = _slicedToArray(_useState183, 2),
-    autoFail = _useState184[0],
-    setAutoFail = _useState184[1];
+    role = _useState184[0],
+    setRole = _useState184[1];
+  var _useState185 = useState(null),
+    _useState186 = _slicedToArray(_useState185, 2),
+    student = _useState186[0],
+    setStudent = _useState186[1];
+  var _useState187 = useState(false),
+    _useState188 = _slicedToArray(_useState187, 2),
+    autoFail = _useState188[0],
+    setAutoFail = _useState188[1];
 
   // ★ 포털에서 넘어온 학생 아이디로 자동 로그인 (?sid=아이디, 아이디=비번). 실패하면 일반 로그인 화면.
   useEffect(function () {
