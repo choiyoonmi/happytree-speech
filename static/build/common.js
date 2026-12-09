@@ -406,7 +406,8 @@ function speak(text, voice, rate) {
    한도를 넘었거나·느리거나·막히면 예전처럼 기기 음성으로 읽는다(소리가 안 나는 일은 없게).
    낱말 하나는 기기 음성 그대로(무료 한도를 문장에 쓰려고). */
 // v=3: 11/19 끝이 잘린 채 저장됐던 소리를 다시 만들었다 — 아이들 기기에 1년 캐시된 옛 소리 대신 새 소리를 받게.
-var NATURAL_TTS = "https://happytree-ttvoice.white21040.workers.dev/s?v=3&t=";
+// v=4: 12/09 원장 "김의진 quick 발음이 틀렸어" — quick 등 낱말 28개가 무음(0.4초)으로 저장돼 있었다. 다시 만들었으니 기기 캐시도 새로.
+var NATURAL_TTS = "https://happytree-ttvoice.white21040.workers.dev/s?v=4&t=";
 var _curAudio = null;
 /* 듣기가 안 나오던 것(원장 2026-11-12 "홍리아 듣고 문제 풀기 게임에서 듣기가 안 나온다").
    자막 맞추기 등은 첫 소리를 손으로 누른 순간이 아니라 카운트다운 뒤 타이머로 튼다. 아이패드·아이폰은
