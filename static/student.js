@@ -1750,6 +1750,21 @@ function makeBattleMusic() {
   };
 }
 
+// 팀전 색(관리자 TEAM_UI 와 같은 차례: 빨강·파랑·초록·노랑)
+const BATTLE_TEAM_C = ["#D94A3D", "#2E6FB0", "#3E8E63", "#B8901C"];
+function BattleTeamBoard({ teams, mine }) {
+  if (!teams || !teams.length) return null;
+  return <div style={{ maxWidth:360, margin:"14px auto 4px" }}>
+    {teams.map((t, i) => (
+      <div key={t.team} style={{ display:"flex", justifyContent:"space-between", alignItems:"center", padding:"10px 14px", borderRadius:12, marginBottom:6,
+        background: BATTLE_TEAM_C[t.team] || "#555", border: t.team === mine ? "3px solid #F4D06F" : "3px solid transparent", fontWeight:800 }}>
+        <span>{i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : (i + 1) + "."} {t.teamEmoji} {t.teamName}{t.team === mine ? " (우리 팀)" : ""}</span><span>{t.score}점</span>
+      </div>
+    ))}
+    <div style={{ fontSize:11, opacity:.7, textAlign:"right" }}>팀 점수 = 팀원 점수 평균</div>
+  </div>;
+}
+
 function BattlePlayer({ initialCode, onExit }) {
   const [code, setCode] = useState((initialCode || "").toUpperCase());
   const [name, setName] = useState("");
@@ -1763,6 +1778,8 @@ function BattlePlayer({ initialCode, onExit }) {
   const [score, setScore] = useState(0);
   const [tleft, setTleft] = useState(0);
   const [muted, setMuted] = useState(false);
+  const [myTeam, setMyTeam] = useState(null);      // 팀전이면 {team, teamEmoji, teamName}
+  const [teamBoard, setTeamBoard] = useState([]);
   const wsRef = useRef(null);
   const musicRef = useRef(null);
 
@@ -1779,13 +1796,14 @@ function BattlePlayer({ initialCode, onExit }) {
 
   const handle = (m) => {
     if (m.type === "error") { setErr(m.msg); setPhase("join"); }
-    else if (m.type === "joined") { setPhase("lobby"); if (musicRef.current) musicRef.current.start(); }
+    else if (m.type === "joined") { setPhase("lobby"); setMyTeam(m.team != null ? m : null); if (musicRef.current) musicRef.current.start(); }
+    else if (m.type === "team") { setMyTeam(m.team != null ? m : null); }
     else if (m.type === "starting") { setPhase("lobby"); }
     else if (m.type === "question") { setQ(m); setPicked(null); setResult(null); setTleft(m.duration); setPhase("question"); }
     else if (m.type === "answered") { setResult(m); setScore(m.score); setPhase("answered"); }
     else if (m.type === "reveal") { setReveal(m); setPhase("reveal"); }
-    else if (m.type === "standings") { setBoard(m.board || []); setPhase("standings"); }
-    else if (m.type === "end") { setBoard(m.board || []); setPhase("end"); if (musicRef.current) musicRef.current.stop(); }
+    else if (m.type === "standings") { setBoard(m.board || []); setTeamBoard(m.teams || []); setPhase("standings"); }
+    else if (m.type === "end") { setBoard(m.board || []); setTeamBoard(m.teams || []); setPhase("end"); if (musicRef.current) musicRef.current.stop(); }
   };
 
   const join = () => {
@@ -1844,18 +1862,22 @@ function BattlePlayer({ initialCode, onExit }) {
   const myRank = board.findIndex(b => b.name === name);
   const musicBtn = <button onClick={toggleMute} style={{ position:"absolute", top:14, right:14, background:"rgba(255,255,255,.25)", color:"#fff", borderRadius:20, padding:"6px 12px", fontSize:13, fontWeight:700 }}>{muted ? "🔇" : "🔊"}</button>;
   const wrapStyle = { minHeight:"100vh", background:"linear-gradient(160deg,#1B2E4C,#3C5075)", color:"#fff", padding:20, position:"relative" };
+  const teamC = myTeam ? (BATTLE_TEAM_C[myTeam.team] || "#555") : null;
+  const teamTag = myTeam && <div style={{ position:"absolute", top:14, left:14, background:teamC, color:"#fff", borderRadius:20, padding:"6px 12px", fontSize:13, fontWeight:800 }}>{myTeam.teamEmoji} {myTeam.teamName}</div>;
 
   if (phase === "lobby") {
-    return <div style={wrapStyle}>{musicBtn}
+    return <div style={wrapStyle}>{musicBtn}{teamTag}
       <div style={{ textAlign:"center", paddingTop:80 }}>
         <div style={{ fontSize:20, fontWeight:700, marginBottom:10 }}>🎈 {name}님, 준비 완료!</div>
+        {myTeam && <div style={{ display:"inline-block", background:teamC, borderRadius:16, padding:"12px 22px", fontSize:24, fontWeight:900, margin:"6px 0 14px", boxShadow:"0 4px 14px rgba(0,0,0,.25)" }}>
+          {myTeam.teamEmoji} 나는 {myTeam.teamName}!</div>}
         <div style={{ opacity:.85 }}>선생님이 시작하면 바로 문제가 나와요.</div>
         <div className="spin" style={{ marginTop:24, borderTopColor:"#fff" }} />
       </div>
     </div>;
   }
   if (phase === "question") {
-    return <div style={wrapStyle}>{musicBtn}
+    return <div style={wrapStyle}>{musicBtn}{teamTag}
       <div style={{ textAlign:"center", marginTop:36 }}>
         <div style={{ opacity:.8, fontSize:13 }}>{q.index + 1} / {q.total} · 남은 시간 {tleft}s</div>
         <div style={{ height:6, background:"rgba(255,255,255,.2)", borderRadius:4, margin:"8px 0 20px" }}>
@@ -1877,7 +1899,7 @@ function BattlePlayer({ initialCode, onExit }) {
     </div>;
   }
   if (phase === "answered") {
-    return <div style={{ ...wrapStyle, display:"flex", alignItems:"center", justifyContent:"center", textAlign:"center" }}>{musicBtn}
+    return <div style={{ ...wrapStyle, display:"flex", alignItems:"center", justifyContent:"center", textAlign:"center" }}>{musicBtn}{teamTag}
       <div>
         <div style={{ fontSize:64 }}>{result.correct ? "🎉" : "😅"}</div>
         <div style={{ fontSize:26, fontWeight:800, marginTop:8 }}>{result.correct ? "정답!" : "아쉬워요"}</div>
@@ -1887,7 +1909,7 @@ function BattlePlayer({ initialCode, onExit }) {
     </div>;
   }
   if (phase === "reveal") {
-    return <div style={{ ...wrapStyle, display:"flex", alignItems:"center", justifyContent:"center", textAlign:"center" }}>{musicBtn}
+    return <div style={{ ...wrapStyle, display:"flex", alignItems:"center", justifyContent:"center", textAlign:"center" }}>{musicBtn}{teamTag}
       <div>
         <div style={{ opacity:.8, fontSize:14, marginBottom:8 }}>정답</div>
         <div style={{ fontSize:34, fontWeight:800, color:"#F4D06F" }}>{reveal.answer}</div>
@@ -1895,13 +1917,14 @@ function BattlePlayer({ initialCode, onExit }) {
     </div>;
   }
   if (phase === "standings" && isKin()) {
-    return <div style={{ ...wrapStyle, display:"flex", alignItems:"center", justifyContent:"center", textAlign:"center" }}>{musicBtn}
+    return <div style={{ ...wrapStyle, display:"flex", alignItems:"center", justifyContent:"center", textAlign:"center" }}>{musicBtn}{teamTag}
       <div style={{ fontSize:24, fontWeight:800 }}>🌟 모두 잘하고 있어요!<div style={{ marginTop:12, opacity:.7, fontSize:13, fontWeight:500 }}>다음 문제를 기다려요…</div></div>
     </div>;
   }
   if (phase === "standings") {
-    return <div style={wrapStyle}>{musicBtn}
+    return <div style={wrapStyle}>{musicBtn}{teamTag}
       <div style={{ textAlign:"center", marginTop:34, fontSize:22, fontWeight:800 }}>🏅 중간 순위</div>
+      <BattleTeamBoard teams={teamBoard} mine={myTeam && myTeam.team} />
       <div style={{ maxWidth:360, margin:"18px auto 0" }}>
         {board.slice(0, 10).map((b, i) => (
           <div key={i} style={{ display:"flex", justifyContent:"space-between", padding:"10px 12px", borderRadius:10,
@@ -1913,13 +1936,17 @@ function BattlePlayer({ initialCode, onExit }) {
     </div>;
   }
   // end
-  if (isKin()) return <div style={{ ...wrapStyle, textAlign:"center" }}>{musicBtn}
+  if (isKin()) return <div style={{ ...wrapStyle, textAlign:"center" }}>{musicBtn}{teamTag}
     <div style={{ fontSize:30, fontWeight:800, marginTop:60 }}>🎉 끝까지 다 했어요!</div>
     <div style={{ marginTop:10, fontSize:17 }}>{name} 정말 멋져요 🌟</div>
   </div>;
-  return <div style={{ ...wrapStyle, textAlign:"center" }}>{musicBtn}
+  return <div style={{ ...wrapStyle, textAlign:"center" }}>{musicBtn}{teamTag}
     <div style={{ fontSize:30, fontWeight:800, marginTop:40 }}>🏆 배틀 종료!</div>
-    {myRank >= 0 && <div style={{ marginTop:8, fontSize:17 }}>{name}님 최종 {myRank + 1}등 · {board[myRank].score}점</div>}
+    {teamBoard.length > 0 && myTeam && <div style={{ marginTop:10, fontSize:22, fontWeight:900, color:"#F4D06F" }}>
+      {teamBoard.length > 1 && teamBoard[0].score === teamBoard[1].score
+        ? "🤝 무승부!" : teamBoard[0].team === myTeam.team ? `🎉 우리 ${myTeam.teamName} 우승!` : `${teamBoard[0].teamEmoji} ${teamBoard[0].teamName} 우승! 다음엔 이기자 💪`}</div>}
+    <BattleTeamBoard teams={teamBoard} mine={myTeam && myTeam.team} />
+    {myRank >= 0 && <div style={{ marginTop:8, fontSize:17 }}>{name}님 개인 {myRank + 1}등 · {board[myRank].score}점</div>}
     <div style={{ maxWidth:360, margin:"24px auto 0" }}>
       {board.slice(0, 10).map((b, i) => (
         <div key={i} style={{ display:"flex", justifyContent:"space-between", padding:"10px 14px", borderRadius:10,

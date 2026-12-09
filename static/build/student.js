@@ -4741,9 +4741,44 @@ function makeBattleMusic() {
     }
   };
 }
-function BattlePlayer(_ref39) {
-  var initialCode = _ref39.initialCode,
-    onExit = _ref39.onExit;
+
+// 팀전 색(관리자 TEAM_UI 와 같은 차례: 빨강·파랑·초록·노랑)
+var BATTLE_TEAM_C = ["#D94A3D", "#2E6FB0", "#3E8E63", "#B8901C"];
+function BattleTeamBoard(_ref39) {
+  var teams = _ref39.teams,
+    mine = _ref39.mine;
+  if (!teams || !teams.length) return null;
+  return /*#__PURE__*/React.createElement("div", {
+    style: {
+      maxWidth: 360,
+      margin: "14px auto 4px"
+    }
+  }, teams.map(function (t, i) {
+    return /*#__PURE__*/React.createElement("div", {
+      key: t.team,
+      style: {
+        display: "flex",
+        justifyContent: "space-between",
+        alignItems: "center",
+        padding: "10px 14px",
+        borderRadius: 12,
+        marginBottom: 6,
+        background: BATTLE_TEAM_C[t.team] || "#555",
+        border: t.team === mine ? "3px solid #F4D06F" : "3px solid transparent",
+        fontWeight: 800
+      }
+    }, /*#__PURE__*/React.createElement("span", null, i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : i + 1 + ".", " ", t.teamEmoji, " ", t.teamName, t.team === mine ? " (우리 팀)" : ""), /*#__PURE__*/React.createElement("span", null, t.score, "\uC810"));
+  }), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 11,
+      opacity: .7,
+      textAlign: "right"
+    }
+  }, "\uD300 \uC810\uC218 = \uD300\uC6D0 \uC810\uC218 \uD3C9\uADE0"));
+}
+function BattlePlayer(_ref40) {
+  var initialCode = _ref40.initialCode,
+    onExit = _ref40.onExit;
   var _useState151 = useState((initialCode || "").toUpperCase()),
     _useState152 = _slicedToArray(_useState151, 2),
     code = _useState152[0],
@@ -4792,6 +4827,14 @@ function BattlePlayer(_ref39) {
     _useState174 = _slicedToArray(_useState173, 2),
     muted = _useState174[0],
     setMuted = _useState174[1];
+  var _useState175 = useState(null),
+    _useState176 = _slicedToArray(_useState175, 2),
+    myTeam = _useState176[0],
+    setMyTeam = _useState176[1]; // 팀전이면 {team, teamEmoji, teamName}
+  var _useState177 = useState([]),
+    _useState178 = _slicedToArray(_useState177, 2),
+    teamBoard = _useState178[0],
+    setTeamBoard = _useState178[1];
   var wsRef = useRef(null);
   var musicRef = useRef(null);
   useEffect(function () {
@@ -4821,7 +4864,10 @@ function BattlePlayer(_ref39) {
       setPhase("join");
     } else if (m.type === "joined") {
       setPhase("lobby");
+      setMyTeam(m.team != null ? m : null);
       if (musicRef.current) musicRef.current.start();
+    } else if (m.type === "team") {
+      setMyTeam(m.team != null ? m : null);
     } else if (m.type === "starting") {
       setPhase("lobby");
     } else if (m.type === "question") {
@@ -4839,9 +4885,11 @@ function BattlePlayer(_ref39) {
       setPhase("reveal");
     } else if (m.type === "standings") {
       setBoard(m.board || []);
+      setTeamBoard(m.teams || []);
       setPhase("standings");
     } else if (m.type === "end") {
       setBoard(m.board || []);
+      setTeamBoard(m.teams || []);
       setPhase("end");
       if (musicRef.current) musicRef.current.stop();
     }
@@ -5032,10 +5080,24 @@ function BattlePlayer(_ref39) {
     padding: 20,
     position: "relative"
   };
+  var teamC = myTeam ? BATTLE_TEAM_C[myTeam.team] || "#555" : null;
+  var teamTag = myTeam && /*#__PURE__*/React.createElement("div", {
+    style: {
+      position: "absolute",
+      top: 14,
+      left: 14,
+      background: teamC,
+      color: "#fff",
+      borderRadius: 20,
+      padding: "6px 12px",
+      fontSize: 13,
+      fontWeight: 800
+    }
+  }, myTeam.teamEmoji, " ", myTeam.teamName);
   if (phase === "lobby") {
     return /*#__PURE__*/React.createElement("div", {
       style: wrapStyle
-    }, musicBtn, /*#__PURE__*/React.createElement("div", {
+    }, musicBtn, teamTag, /*#__PURE__*/React.createElement("div", {
       style: {
         textAlign: "center",
         paddingTop: 80
@@ -5046,7 +5108,18 @@ function BattlePlayer(_ref39) {
         fontWeight: 700,
         marginBottom: 10
       }
-    }, "\uD83C\uDF88 ", name, "\uB2D8, \uC900\uBE44 \uC644\uB8CC!"), /*#__PURE__*/React.createElement("div", {
+    }, "\uD83C\uDF88 ", name, "\uB2D8, \uC900\uBE44 \uC644\uB8CC!"), myTeam && /*#__PURE__*/React.createElement("div", {
+      style: {
+        display: "inline-block",
+        background: teamC,
+        borderRadius: 16,
+        padding: "12px 22px",
+        fontSize: 24,
+        fontWeight: 900,
+        margin: "6px 0 14px",
+        boxShadow: "0 4px 14px rgba(0,0,0,.25)"
+      }
+    }, myTeam.teamEmoji, " \uB098\uB294 ", myTeam.teamName, "!"), /*#__PURE__*/React.createElement("div", {
       style: {
         opacity: .85
       }
@@ -5061,7 +5134,7 @@ function BattlePlayer(_ref39) {
   if (phase === "question") {
     return /*#__PURE__*/React.createElement("div", {
       style: wrapStyle
-    }, musicBtn, /*#__PURE__*/React.createElement("div", {
+    }, musicBtn, teamTag, /*#__PURE__*/React.createElement("div", {
       style: {
         textAlign: "center",
         marginTop: 36
@@ -5150,7 +5223,7 @@ function BattlePlayer(_ref39) {
         justifyContent: "center",
         textAlign: "center"
       })
-    }, musicBtn, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+    }, musicBtn, teamTag, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
       style: {
         fontSize: 64
       }
@@ -5181,7 +5254,7 @@ function BattlePlayer(_ref39) {
         justifyContent: "center",
         textAlign: "center"
       })
-    }, musicBtn, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+    }, musicBtn, teamTag, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
       style: {
         opacity: .8,
         fontSize: 14,
@@ -5203,7 +5276,7 @@ function BattlePlayer(_ref39) {
         justifyContent: "center",
         textAlign: "center"
       })
-    }, musicBtn, /*#__PURE__*/React.createElement("div", {
+    }, musicBtn, teamTag, /*#__PURE__*/React.createElement("div", {
       style: {
         fontSize: 24,
         fontWeight: 800
@@ -5220,14 +5293,17 @@ function BattlePlayer(_ref39) {
   if (phase === "standings") {
     return /*#__PURE__*/React.createElement("div", {
       style: wrapStyle
-    }, musicBtn, /*#__PURE__*/React.createElement("div", {
+    }, musicBtn, teamTag, /*#__PURE__*/React.createElement("div", {
       style: {
         textAlign: "center",
         marginTop: 34,
         fontSize: 22,
         fontWeight: 800
       }
-    }, "\uD83C\uDFC5 \uC911\uAC04 \uC21C\uC704"), /*#__PURE__*/React.createElement("div", {
+    }, "\uD83C\uDFC5 \uC911\uAC04 \uC21C\uC704"), /*#__PURE__*/React.createElement(BattleTeamBoard, {
+      teams: teamBoard,
+      mine: myTeam && myTeam.team
+    }), /*#__PURE__*/React.createElement("div", {
       style: {
         maxWidth: 360,
         margin: "18px auto 0"
@@ -5252,7 +5328,7 @@ function BattlePlayer(_ref39) {
     style: _objectSpread(_objectSpread({}, wrapStyle), {}, {
       textAlign: "center"
     })
-  }, musicBtn, /*#__PURE__*/React.createElement("div", {
+  }, musicBtn, teamTag, /*#__PURE__*/React.createElement("div", {
     style: {
       fontSize: 30,
       fontWeight: 800,
@@ -5268,18 +5344,28 @@ function BattlePlayer(_ref39) {
     style: _objectSpread(_objectSpread({}, wrapStyle), {}, {
       textAlign: "center"
     })
-  }, musicBtn, /*#__PURE__*/React.createElement("div", {
+  }, musicBtn, teamTag, /*#__PURE__*/React.createElement("div", {
     style: {
       fontSize: 30,
       fontWeight: 800,
       marginTop: 40
     }
-  }, "\uD83C\uDFC6 \uBC30\uD2C0 \uC885\uB8CC!"), myRank >= 0 && /*#__PURE__*/React.createElement("div", {
+  }, "\uD83C\uDFC6 \uBC30\uD2C0 \uC885\uB8CC!"), teamBoard.length > 0 && myTeam && /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginTop: 10,
+      fontSize: 22,
+      fontWeight: 900,
+      color: "#F4D06F"
+    }
+  }, teamBoard.length > 1 && teamBoard[0].score === teamBoard[1].score ? "🤝 무승부!" : teamBoard[0].team === myTeam.team ? "\uD83C\uDF89 \uC6B0\uB9AC ".concat(myTeam.teamName, " \uC6B0\uC2B9!") : "".concat(teamBoard[0].teamEmoji, " ").concat(teamBoard[0].teamName, " \uC6B0\uC2B9! \uB2E4\uC74C\uC5D4 \uC774\uAE30\uC790 \uD83D\uDCAA")), /*#__PURE__*/React.createElement(BattleTeamBoard, {
+    teams: teamBoard,
+    mine: myTeam && myTeam.team
+  }), myRank >= 0 && /*#__PURE__*/React.createElement("div", {
     style: {
       marginTop: 8,
       fontSize: 17
     }
-  }, name, "\uB2D8 \uCD5C\uC885 ", myRank + 1, "\uB4F1 \xB7 ", board[myRank].score, "\uC810"), /*#__PURE__*/React.createElement("div", {
+  }, name, "\uB2D8 \uAC1C\uC778 ", myRank + 1, "\uB4F1 \xB7 ", board[myRank].score, "\uC810"), /*#__PURE__*/React.createElement("div", {
     style: {
       maxWidth: 360,
       margin: "24px auto 0"
@@ -5310,27 +5396,27 @@ function BattlePlayer(_ref39) {
 
 // ---------- 학생 로그인 ----------
 // 선생님 화면은 이제 /admin.html 로 따로 나갔다. 여기서는 학생만 받는다.
-function Login(_ref40) {
-  var onStudent = _ref40.onStudent,
-    onBattle = _ref40.onBattle;
-  var _useState175 = useState(""),
-    _useState176 = _slicedToArray(_useState175, 2),
-    sid = _useState176[0],
-    setSid = _useState176[1];
-  var _useState177 = useState(""),
-    _useState178 = _slicedToArray(_useState177, 2),
-    spw = _useState178[0],
-    setSpw = _useState178[1];
+function Login(_ref41) {
+  var onStudent = _ref41.onStudent,
+    onBattle = _ref41.onBattle;
   var _useState179 = useState(""),
     _useState180 = _slicedToArray(_useState179, 2),
-    err = _useState180[0],
-    setErr = _useState180[1];
-  var _useState181 = useState(false),
+    sid = _useState180[0],
+    setSid = _useState180[1];
+  var _useState181 = useState(""),
     _useState182 = _slicedToArray(_useState181, 2),
-    busy = _useState182[0],
-    setBusy = _useState182[1];
+    spw = _useState182[0],
+    setSpw = _useState182[1];
+  var _useState183 = useState(""),
+    _useState184 = _slicedToArray(_useState183, 2),
+    err = _useState184[0],
+    setErr = _useState184[1];
+  var _useState185 = useState(false),
+    _useState186 = _slicedToArray(_useState185, 2),
+    busy = _useState186[0],
+    setBusy = _useState186[1];
   var go = /*#__PURE__*/function () {
-    var _ref41 = _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee14() {
+    var _ref42 = _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee14() {
       var r;
       return _regeneratorRuntime().wrap(function _callee14$(_context17) {
         while (1) switch (_context17.prev = _context17.next) {
@@ -5362,7 +5448,7 @@ function Login(_ref40) {
       }, _callee14, null, [[2, 10]]);
     }));
     return function go() {
-      return _ref41.apply(this, arguments);
+      return _ref42.apply(this, arguments);
     };
   }();
   return /*#__PURE__*/React.createElement("div", {
@@ -5474,9 +5560,9 @@ function Login(_ref40) {
    배소이 아이디로 다른 아이가 집에서 트리톡 6개를 했다. 학생이 여기서 아이디를 직접 칠 수 있으면 친구 아이디로도 들어간다.
    그래서 학생 로그인 칸을 없애고, 포털이 넘겨 준 ?sid= 로만 들어온다. 실패하면 칸 대신 포털로 돌려보낸다.
    (예전 Login 화면은 남겨 두되 쓰지 않는다 — 선생님은 /admin.html 로 따로 들어간다.) */
-function PortalOnly(_ref42) {
-  var failed = _ref42.failed,
-    onBattle = _ref42.onBattle;
+function PortalOnly(_ref43) {
+  var failed = _ref43.failed,
+    onBattle = _ref43.onBattle;
   /* ★2026-12-03 원장 "입장권 지나면 바로 포털로": 예전에 열어 둔 트리톡 창을 다시 열면 입장권(15분)이 지나 있어
      '로그인이 안 됐어요'에서 학생이 버튼을 한 번 더 눌러야 했다(12/2~3 위지유·htt099·박민아). 입장권 문제일 때만
      잠깐 알려 주고 포털로 보낸다(replace — 뒤로 가기로 이 화면에 안 돌아오게). 연결 실패·로그인 실패는 그대로 둔다. */
@@ -5704,18 +5790,18 @@ function App() {
   var params = new URLSearchParams(location.search);
   var battleParam = params.get("battle") || "";
   var autoSid = (params.get("sid") || "").trim();
-  var _useState183 = useState(battleParam ? "battle" : autoSid ? "autologin" : null),
-    _useState184 = _slicedToArray(_useState183, 2),
-    role = _useState184[0],
-    setRole = _useState184[1];
-  var _useState185 = useState(null),
-    _useState186 = _slicedToArray(_useState185, 2),
-    student = _useState186[0],
-    setStudent = _useState186[1];
-  var _useState187 = useState(false),
+  var _useState187 = useState(battleParam ? "battle" : autoSid ? "autologin" : null),
     _useState188 = _slicedToArray(_useState187, 2),
-    autoFail = _useState188[0],
-    setAutoFail = _useState188[1];
+    role = _useState188[0],
+    setRole = _useState188[1];
+  var _useState189 = useState(null),
+    _useState190 = _slicedToArray(_useState189, 2),
+    student = _useState190[0],
+    setStudent = _useState190[1];
+  var _useState191 = useState(false),
+    _useState192 = _slicedToArray(_useState191, 2),
+    autoFail = _useState192[0],
+    setAutoFail = _useState192[1];
 
   // ★ 포털에서 넘어온 학생 아이디로 자동 로그인 (?sid=아이디, 아이디=비번). 실패하면 일반 로그인 화면.
   useEffect(function () {

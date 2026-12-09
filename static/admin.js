@@ -6082,6 +6082,35 @@ function AdminDashboard({ students, assignments }) {
 }
 
 // ---------- 단어 배틀 (실시간) ----------
+// ★팀전(2026-12-09): 개인전/2팀/3팀/4팀. 팀 점수 = 팀원 평균(사람 수가 달라도 공평하게).
+const TEAM_UI = [
+  { e: "🔴", n: "빨강팀", c: "#D94A3D", bg: "#FBE4E1" },
+  { e: "🔵", n: "파랑팀", c: "#2E6FB0", bg: "#E1ECF7" },
+  { e: "🟢", n: "초록팀", c: "#3E8E63", bg: "#E2F1E8" },
+  { e: "🟡", n: "노랑팀", c: "#B8901C", bg: "#F8F0D6" },
+];
+function TeamBoardView({ teams, big }) {
+  if (!teams || !teams.length) return null;
+  const top = teams[0].score;
+  return <div style={{ marginBottom: 14 }}>
+    {teams.map((t, i) => {
+      const u = TEAM_UI[t.team] || TEAM_UI[0];
+      const win = big && i === 0 && t.score > 0 && (teams.length < 2 || t.score > teams[1].score);
+      return <div key={t.team} style={{ display: "flex", alignItems: "center", gap: 10, padding: big ? "12px 14px" : "8px 12px", borderRadius: 12,
+        background: u.bg, border: win ? `3px solid ${u.c}` : "1px solid transparent", marginBottom: 6 }}>
+        <span style={{ fontSize: big ? 24 : 18, fontWeight: 900, minWidth: big ? 34 : 26 }}>{big ? (i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : i + 1 + ".") : u.e}</span>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontWeight: 900, color: u.c, fontSize: big ? 18 : 14 }}>{u.e} {u.n} <span style={{ fontWeight: 600, fontSize: 12, color: "#777" }}>{t.members}명</span></div>
+          <div style={{ height: 8, background: "rgba(0,0,0,.08)", borderRadius: 4, marginTop: 5 }}>
+            <div style={{ height: "100%", width: (top ? Math.max(4, t.score / top * 100) : 4) + "%", background: u.c, borderRadius: 4, transition: "width .6s" }} />
+          </div>
+        </div>
+        <span style={{ fontWeight: 900, color: "var(--navy)", fontSize: big ? 20 : 15 }}>{t.score}점</span>
+      </div>;
+    })}
+    <div className="muted" style={{ fontSize: 11, textAlign: "right" }}>팀 점수 = 팀원 점수 평균</div>
+  </div>;
+}
 
 function BattleHost({ assignments }) {
   const validCount = (a) => (a.items || []).filter((w, i) => w && ((a.meanings || [])[i] || "").trim()).length;
@@ -6097,11 +6126,13 @@ function BattleHost({ assignments }) {
   const [mode, setMode] = useState("sets");   // sets | custom
   const [duration, setDuration] = useState(15);
   const [totalSec, setTotalSec] = useState(90);
+  const [teams, setTeams] = useState(0);   // 0 개인전 · 2~4 팀전
   const [selected, setSelected] = useState([]);
   const [openBook, setOpenBook] = useState(null);
   const [customText, setCustomText] = useState("");
   const [info, setInfo] = useState(null);
-  const [st, setSt] = useState({ phase:"lobby", players:[], q:null, reveal:null, board:[] });
+  const EMPTY_ST = { phase:"lobby", players:[], roster:[], teams:0, teamBoard:[], q:null, reveal:null, board:[] };
+  const [st, setSt] = useState(EMPTY_ST);
   const [balloons, setBalloons] = useState([]);
   const [err, setErr] = useState("");
   const wsRef = useRef(null);
@@ -6109,22 +6140,22 @@ function BattleHost({ assignments }) {
 
   useEffect(() => () => { if (wsRef.current) { try { wsRef.current.close(); } catch (e) {} } }, []);
 
-  const popBalloon = (nm) => {
+  const popBalloon = (nm, team) => {
     const id = ++balId.current;
     const x = 5 + Math.random() * 82;
-    const color = BALLOON_COLORS[id % BALLOON_COLORS.length];
+    const color = team != null && TEAM_UI[team] ? TEAM_UI[team].c : BALLOON_COLORS[id % BALLOON_COLORS.length];
     setBalloons(b => [...b, { id, name: nm, x, color }]);
     setTimeout(() => setBalloons(b => b.filter(z => z.id !== id)), 6000);
   };
   const handle = (m) => {
     if (m.type === "lobby") setSt(s => ({ ...s, phase: m.phase, players: m.players || [] }));
-    else if (m.type === "players") setSt(s => ({ ...s, players: m.players || [] }));
+    else if (m.type === "players") setSt(s => ({ ...s, players: m.players || [], roster: m.roster || [], teams: m.teams || 0 }));
     else if (m.type === "starting") setSt(s => ({ ...s, phase: "starting" }));
     else if (m.type === "question") setSt(s => ({ ...s, phase: "question", q: m, reveal: null }));
-    else if (m.type === "reveal") setSt(s => ({ ...s, phase: "reveal", reveal: m }));
-    else if (m.type === "standings") setSt(s => ({ ...s, phase: "standings", board: m.board || [] }));
-    else if (m.type === "end") setSt(s => ({ ...s, phase: "end", board: m.board || [] }));
-    else if (m.type === "balloon") popBalloon(m.name);
+    else if (m.type === "reveal") setSt(s => ({ ...s, phase: "reveal", reveal: m, teamBoard: m.teams || s.teamBoard }));
+    else if (m.type === "standings") setSt(s => ({ ...s, phase: "standings", board: m.board || [], teamBoard: m.teams || [] }));
+    else if (m.type === "end") setSt(s => ({ ...s, phase: "end", board: m.board || [], teamBoard: m.teams || [] }));
+    else if (m.type === "balloon") popBalloon(m.name, m.team);
   };
 
   const toggleSel = (id) => setSelected(s => s.includes(id) ? s.filter(x => x !== id) : [...s, id]);
@@ -6132,7 +6163,7 @@ function BattleHost({ assignments }) {
   const startWith = async (extra) => {
     setErr("");
     try {
-      const r = await apiPost("/battle/create", { duration, totalSec, ...extra });
+      const r = await apiPost("/battle/create", { duration, totalSec, teams, ...extra });
       setInfo(r); setStep("live");
       const ws = new WebSocket(wsUrl(r.code, "role=host"));
       wsRef.current = ws;
@@ -6166,8 +6197,15 @@ function BattleHost({ assignments }) {
         {[[90,"1분 30초"],[120,"2분"],[180,"3분"]].map(([v,l]) => <button key={v} className={totalSec===v?"on":""} onClick={()=>setTotalSec(v)}>{l}</button>)}
       </div>
       <label className="label">문제당 제한시간</label>
-      <div className="seg" style={{ marginTop:0, marginBottom:14 }}>
+      <div className="seg" style={{ marginTop:0, marginBottom:10 }}>
         {[10,15,20].map(n => <button key={n} className={duration===n?"on":""} onClick={()=>setDuration(n)}>{n}초</button>)}
+      </div>
+      <label className="label">🤝 개인전 · 팀전</label>
+      <div className="seg" style={{ marginTop:0, marginBottom:4 }}>
+        {[[0,"개인전"],[2,"2팀"],[3,"3팀"],[4,"4팀"]].map(([v,l]) => <button key={v} className={teams===v?"on":""} onClick={()=>setTeams(v)}>{l}</button>)}
+      </div>
+      <div className="muted" style={{ fontSize:11, marginBottom:14 }}>
+        {teams ? "들어오는 순서대로 인원이 고르게 팀이 나뉘어요. 시작 전에 섞거나 이름을 눌러 옮길 수 있어요. 팀 점수는 팀원 평균이에요." : "한 명 한 명 점수로 순위를 매겨요."}
       </div>
       {err && <div className="err">{err}</div>}
 
@@ -6264,17 +6302,36 @@ function BattleHost({ assignments }) {
 
     {(st.phase === "lobby" || st.phase === "starting") && (
       <>
-        <div style={{ fontWeight:700, color:"var(--navy)", margin:"4px 4px 8px" }}>참가한 학생 {st.players.length}명</div>
-        <div className="row" style={{ flexWrap:"wrap", gap:8, marginBottom:14 }}>
+        <div style={{ fontWeight:700, color:"var(--navy)", margin:"4px 4px 8px" }}>참가한 학생 {st.players.length}명{st.teams ? ` · ${st.teams}팀 팀전` : ""}</div>
+        {st.teams ? <>
+          <div style={{ display:"grid", gridTemplateColumns:`repeat(${Math.min(st.teams, 2)}, 1fr)`, gap:8, marginBottom:8 }}>
+            {Array.from({ length: st.teams }, (_, t) => {
+              const u = TEAM_UI[t], ms = st.roster.filter(r => r.team === t);
+              return <div key={t} style={{ background:u.bg, borderRadius:12, padding:"10px 10px 6px", border:`2px solid ${u.c}` }}>
+                <div style={{ fontWeight:900, color:u.c, marginBottom:6 }}>{u.e} {u.n} <span style={{ fontSize:12, color:"#777", fontWeight:600 }}>{ms.length}명</span></div>
+                <div className="row" style={{ flexWrap:"wrap", gap:6 }}>
+                  {ms.map(r => <button key={r.pid} onClick={()=>send({ type:"moveTeam", pid:r.pid })} title="눌러서 다음 팀으로"
+                    style={{ padding:"5px 10px", borderRadius:999, background:"#fff", color:"var(--navy)", fontWeight:700, fontSize:13, border:`1px solid ${u.c}`, marginBottom:4 }}>{r.name}</button>)}
+                  {!ms.length && <span className="muted" style={{ fontSize:12 }}>아직 없어요</span>}
+                </div>
+              </div>;
+            })}
+          </div>
+          <div className="row" style={{ gap:8, alignItems:"center", marginBottom:14 }}>
+            <button className="btn-ghost" style={{ fontSize:13 }} onClick={()=>send({ type:"shuffleTeams" })} disabled={!st.roster.length}>🔀 팀 다시 섞기</button>
+            <span className="muted" style={{ fontSize:12 }}>이름을 누르면 다음 팀으로 옮겨져요</span>
+          </div>
+        </> : <div className="row" style={{ flexWrap:"wrap", gap:8, marginBottom:14 }}>
           {st.players.map((n, i) => <span key={i} style={{ padding:"6px 12px", borderRadius:999, background:"var(--cream-deep)", color:"var(--navy)", fontWeight:700, fontSize:13, animation:"popIn .3s ease" }}>{n}</span>)}
           {!st.players.length && <span className="muted">아직 없어요. 학생들이 코드로 들어오면 여기 떠요.</span>}
-        </div>
+        </div>}
         <button className="btn full" onClick={()=>send({ type:"start" })} disabled={st.phase === "starting"}>
           {st.phase === "starting" ? "시작 중..." : "🚀 배틀 시작하기"}
         </button>
       </>
     )}
 
+    {st.teams > 0 && (st.phase === "question" || st.phase === "reveal") && st.teamBoard.length > 0 && <TeamBoardView teams={st.teamBoard} />}
     {st.phase === "question" && st.q && (
       <div className="card" style={{ padding:18 }}>
         <div className="muted" style={{ textAlign:"center", marginBottom:8 }}>{st.q.index + 1} / {st.q.total}</div>
@@ -6300,9 +6357,10 @@ function BattleHost({ assignments }) {
     {st.phase === "standings" && (
       <div className="card" style={{ padding:18 }}>
         <div style={{ fontSize:18, fontWeight:800, color:"var(--navy)", textAlign:"center", marginBottom:12 }}>🏅 중간 순위</div>
+        <TeamBoardView teams={st.teamBoard} big />
         {st.board.slice(0, 10).map((b, i) => (
           <div key={i} style={{ display:"flex", justifyContent:"space-between", padding:"9px 12px", borderBottom:"1px solid var(--line)" }}>
-            <span style={{ fontWeight:700 }}>{i + 1}. {b.name}</span><span style={{ fontWeight:700, color:"var(--navy)" }}>{b.score}점</span>
+            <span style={{ fontWeight:700 }}>{i + 1}. {b.team != null && TEAM_UI[b.team] ? TEAM_UI[b.team].e + " " : ""}{b.name}</span><span style={{ fontWeight:700, color:"var(--navy)" }}>{b.score}점</span>
           </div>
         ))}
       </div>
@@ -6310,16 +6368,20 @@ function BattleHost({ assignments }) {
 
     {st.phase === "end" && (
       <div className="card" style={{ padding:20, textAlign:"center" }}>
-        <div style={{ fontSize:26, fontWeight:800, color:"var(--navy)", marginBottom:14 }}>🏆 최종 순위</div>
+        {st.teamBoard.length > 0 && <>
+          <div style={{ fontSize:26, fontWeight:800, color:"var(--navy)", marginBottom:6 }}>🏆 {(() => { const t = st.teamBoard; return t.length > 1 && t[0].score === t[1].score ? "무승부!" : (TEAM_UI[t[0].team].e + " " + TEAM_UI[t[0].team].n + " 우승!"); })()}</div>
+          <TeamBoardView teams={st.teamBoard} big />
+        </>}
+        <div style={{ fontSize: st.teamBoard.length ? 18 : 26, fontWeight:800, color:"var(--navy)", marginBottom:14 }}>{st.teamBoard.length ? "개인 순위" : "🏆 최종 순위"}</div>
         {st.board.slice(0, 15).map((b, i) => (
           <div key={i} style={{ display:"flex", justifyContent:"space-between", padding:"10px 14px", borderRadius:10,
             background: i === 0 ? "#F7EAC0" : "transparent", marginBottom:4 }}>
-            <span style={{ fontWeight: i < 3 ? 800 : 600 }}>{i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : (i + 1) + "."} {b.name}</span>
+            <span style={{ fontWeight: i < 3 ? 800 : 600 }}>{i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : (i + 1) + "."} {b.team != null && TEAM_UI[b.team] ? TEAM_UI[b.team].e + " " : ""}{b.name}</span>
             <span style={{ fontWeight:700, color:"var(--navy)" }}>{b.score}점</span>
           </div>
         ))}
         {!st.board.length && <div className="muted">참가 기록이 없어요.</div>}
-        <button className="btn" style={{ marginTop:16 }} onClick={()=>{ if (wsRef.current) { try { wsRef.current.close(); } catch (e) {} } setStep("pick"); setInfo(null); setSelected([]); setOpenBook(null); setCustomText(""); setSt({ phase:"lobby", players:[], q:null, reveal:null, board:[] }); }}>새 배틀 열기</button>
+        <button className="btn" style={{ marginTop:16 }} onClick={()=>{ if (wsRef.current) { try { wsRef.current.close(); } catch (e) {} } setStep("pick"); setInfo(null); setSelected([]); setOpenBook(null); setCustomText(""); setSt(EMPTY_ST); }}>새 배틀 열기</button>
       </div>
     )}
   </div>;

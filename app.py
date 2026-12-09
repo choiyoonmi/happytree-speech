@@ -6037,7 +6037,58 @@ def _prune_battle_rooms():
 
 def _battle_scoreboard(room):
     ps = sorted(room["players"].values(), key=lambda p: -p["score"])
-    return [{"name": p["name"], "score": p["score"]} for p in ps[:20]]
+    return [{"name": p["name"], "score": p["score"], "team": p.get("team")} for p in ps[:20]]
+
+
+# ★팀전(원장 2026-12-09 "팀전 기능 넣어") — 반을 2~4팀으로 나눠 팀 점수로 겨룬다.
+# 들어오는 순서대로 사람 수가 가장 적은 팀에 넣고(같으면 아무 팀), 선생님이 대기실에서 섞거나 옮길 수 있다.
+# 팀 점수 = 팀원 점수의 평균. 사람 수가 한 명 달라도 많은 팀이 저절로 이기지 않게.
+TEAM_LABELS = [("🔴", "빨강팀"), ("🔵", "파랑팀"), ("🟢", "초록팀"), ("🟡", "노랑팀")]
+
+
+def _team_info(t):
+    if t is None or t < 0 or t >= len(TEAM_LABELS):
+        return {"team": None}
+    e, n = TEAM_LABELS[t]
+    return {"team": t, "teamEmoji": e, "teamName": n}
+
+
+def _pick_team(room):
+    n = room.get("teams") or 0
+    if n < 2:
+        return None
+    counts = [0] * n
+    for p in room["players"].values():
+        t = p.get("team")
+        if t is not None and 0 <= t < n:
+            counts[t] += 1
+    low = min(counts)
+    return _rnd.choice([i for i, c in enumerate(counts) if c == low])
+
+
+def _team_board(room):
+    n = room.get("teams") or 0
+    if n < 2:
+        return []
+    out = []
+    for t in range(n):
+        ms = [p for p in room["players"].values() if p.get("team") == t]
+        if not ms:
+            continue   # 아무도 없는 팀은 점수판에 안 올린다(0점 꼴찌로 보이지 않게)
+        total = sum(p["score"] for p in ms)
+        out.append({**_team_info(t), "score": round(total / len(ms)) if ms else 0,
+                    "total": total, "members": len(ms), "names": [p["name"] for p in ms]})
+    return sorted(out, key=lambda x: (-x["score"], x["team"]))
+
+
+async def _send_roster(room):
+    """선생님 화면에 참가자 명단(팀 포함)을 보낸다."""
+    await _bsend(room.get("host"), {
+        "type": "players",
+        "players": [p["name"] for p in room["players"].values()],
+        "roster": [{"pid": pid, "name": p["name"], "team": p.get("team")} for pid, p in room["players"].items()],
+        "teams": room.get("teams") or 0,
+    })
 
 
 async def _bsend(ws, obj):
@@ -6065,6 +6116,8 @@ def battle_create(payload: dict = Body(...)):
     - custom: 영어와 무관한 직접 퀴즈 (문제+정답)
     """
     duration = max(5, min(120, int(payload.get("duration") or 15)))     # 문제당 제한시간
+    teams = int(payload.get("teams") or 0)
+    teams = teams if teams in (2, 3, 4) else 0                          # 0 = 개인전
     total_sec = max(30, min(1800, int(payload.get("totalSec") or 90)))  # 전체 배틀 시간(기본 1분30초)
     pairs = []
     title = (payload.get("title") or "").strip()
@@ -6110,12 +6163,13 @@ def battle_create(payload: dict = Body(...)):
         "qIndex": -1,
         "duration": duration,
         "totalSec": total_sec,
+        "teams": teams,
         "qStart": 0,
         "skip": False,
         "started": False,
         "createdAt": _time.time(),
     }
-    return {"code": code, "title": title, "count": len(qs), "duration": duration, "totalSec": total_sec}
+    return {"code": code, "title": title, "count": len(qs), "duration": duration, "totalSec": total_sec, "teams": teams}
 
 
 async def _run_battle(room):
@@ -6158,16 +6212,17 @@ async def _run_battle(room):
         await _battle_broadcast(room, {
             "type": "reveal", "correct": q["correct"],
             "answer": q["options"][q["correct"]],
+            "teams": _team_board(room),
         })
         await asyncio.sleep(1.0)   # 정답 표시 후 다음 문제까지 (짧게)
         # 중간점검 순위: 배틀 절반 지점에 딱 한 번만
         if not shown_mid and (_time.time() - battle_start) >= room.get("totalSec", 90) / 2:
             room["phase"] = "standings"
-            await _battle_broadcast(room, {"type": "standings", "board": _battle_scoreboard(room)})
+            await _battle_broadcast(room, {"type": "standings", "board": _battle_scoreboard(room), "teams": _team_board(room)})
             await asyncio.sleep(5)
             shown_mid = True
     room["phase"] = "end"
-    await _battle_broadcast(room, {"type": "end", "board": _battle_scoreboard(room)})
+    await _battle_broadcast(room, {"type": "end", "board": _battle_scoreboard(room), "teams": _team_board(room)})
 
 
 @app.websocket("/ws/battle/{code}")
@@ -6186,6 +6241,7 @@ async def battle_ws(ws: WebSocket, code: str):
                           "count": len(room["questions"]),
                           "players": [p["name"] for p in room["players"].values()],
                           "phase": room["phase"]})
+        await _send_roster(room)
         try:
             while True:
                 msg = await ws.receive_json()
@@ -6194,6 +6250,21 @@ async def battle_ws(ws: WebSocket, code: str):
                     asyncio.create_task(_run_battle(room))
                 elif t == "next":
                     room["skip"] = True
+                elif t == "shuffleTeams" and room.get("teams") and not room["started"]:
+                    # 팀 다시 섞기: 순서를 섞어 돌아가며 넣는다(사람 수는 고르게)
+                    pids = list(room["players"].keys())
+                    _rnd.shuffle(pids)
+                    for i, pid in enumerate(pids):
+                        room["players"][pid]["team"] = i % room["teams"]
+                        await _bsend(room["players"][pid].get("ws"), {"type": "team", **_team_info(i % room["teams"])})
+                    await _send_roster(room)
+                elif t == "moveTeam" and room.get("teams"):
+                    # 선생님이 이름을 누르면 다음 팀으로 옮긴다
+                    p = room["players"].get(msg.get("pid"))
+                    if p:
+                        p["team"] = ((p.get("team") or 0) + 1) % room["teams"]
+                        await _bsend(p.get("ws"), {"type": "team", **_team_info(p["team"])})
+                        await _send_roster(room)
         except WebSocketDisconnect:
             room["host"] = None
         except Exception:
@@ -6203,10 +6274,11 @@ async def battle_ws(ws: WebSocket, code: str):
     # player
     name = (ws.query_params.get("name") or "학생").strip()[:20] or "학생"
     pid = uuid.uuid4().hex
-    room["players"][pid] = {"name": name, "ws": ws, "score": 0, "answered": False, "lastCorrect": False}
-    await _bsend(ws, {"type": "joined", "name": name, "title": room["title"], "phase": room["phase"]})
-    await _bsend(room.get("host"), {"type": "players",
-                                    "players": [p["name"] for p in room["players"].values()]})
+    team = _pick_team(room)
+    room["players"][pid] = {"name": name, "ws": ws, "score": 0, "answered": False, "lastCorrect": False, "team": team}
+    await _bsend(ws, {"type": "joined", "name": name, "title": room["title"], "phase": room["phase"],
+                      "teams": room.get("teams") or 0, **_team_info(team)})
+    await _send_roster(room)
     try:
         while True:
             msg = await ws.receive_json()
@@ -6221,12 +6293,11 @@ async def battle_ws(ws: WebSocket, code: str):
                         pts = 500 + round(500 * remaining / room["duration"])
                         p["score"] += pts
                         p["lastCorrect"] = True
-                        await _bsend(room.get("host"), {"type": "balloon", "name": p["name"], "score": p["score"]})
+                        await _bsend(room.get("host"), {"type": "balloon", "name": p["name"], "score": p["score"], "team": p.get("team")})
                     await _bsend(ws, {"type": "answered", "correct": correct, "score": p["score"]})
     except WebSocketDisconnect:
         room["players"].pop(pid, None)
-        await _bsend(room.get("host"), {"type": "players",
-                                        "players": [p["name"] for p in room["players"].values()]})
+        await _send_roster(room)
     except Exception:
         room["players"].pop(pid, None)
 
