@@ -5551,7 +5551,13 @@ function GradeTestPanel({ assignments }) {
   const [vol, setVol] = useState(1);
   const [picked, setPicked] = useState([]);       // 고른 Day 번호
   const [dir, setDir] = useState("kor_to_eng");
-  const [shuffle, setShuffle] = useState(false);
+  /* ★순서대로/랜덤(원장 2026-12-09 "클래스카드처럼 누를 때마다 섞여서 재시험에 도움") —
+     랜덤이면 누를 때마다 새로 섞고, A·B·C형으로 옆자리끼리 순서를 다르게 낼 수 있다.
+     섞은 시험지는 정답지 없이는 채점을 못 하니 섞는 일은 여기(화면)서 하고, 같은 순서로 정답지를 뒤에 붙인다. */
+  const [order, setOrder] = useState("seq");      // seq 순서대로 · rand 랜덤
+  const [versions, setVersions] = useState(1);    // 랜덤일 때 몇 가지 형(A형·B형…)
+  const [answers, setAnswers] = useState(true);   // 맨 뒤에 정답지
+  const [round, setRound] = useState(0);          // 몇 번째로 섞은 것인지(다시 섞기 표시용)
   const [cover, setCover] = useState(true);       // 맨 앞에 그 권 표지
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -5565,13 +5571,32 @@ function GradeTestPanel({ assignments }) {
 
   const make = async () => {
     const days = cur.days.filter(d => picked.includes(d.n));
+    const rand = order === "rand";
+    const nv = rand ? versions : 1;
+    const label = (v) => (nv > 1 ? ` · ${"ABCDE"[v]}형` : "");
+    // 형마다 Day마다 새로 섞는다. 단어가 적어 바로 앞 형과 똑같이 나오면 다시 섞는다.
+    const sheets = [];
+    for (let v = 0; v < nv; v++) {
+      days.forEach((d, i) => {
+        let ws = d.words;
+        if (rand) {
+          const prev = v ? sheets[(v - 1) * days.length + i].words.map(w => w.word).join("|") : "";
+          for (let t = 0; t < 8; t++) {
+            ws = shuffleArr(d.words);
+            if (ws.map(w => w.word).join("|") !== prev && (d.words.length < 3 || ws.some((w, k) => w !== d.words[k]))) break;
+          }
+        }
+        sheets.push({ unit_title: d.title + label(v), words: ws.map((w, k) => ({ ...w, no: k + 1 })) });
+      });
+    }
+    const keys = answers ? sheets.map(u => ({ ...u, unit_title: u.unit_title + " · 정답", answers: true })) : [];
     setBusy(true); dropPdf();
     try {
       const res = await fetch("/api/vocab-test", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          academy_name: testAcademy(cur.book), book_title: cur.book, direction: dir, shuffle,
-          units: days.map(d => ({ unit_title: d.title, words: d.words })),
+          academy_name: testAcademy(cur.book), book_title: cur.book, direction: dir, shuffle: false,
+          units: sheets.concat(keys),
         }),
       });
       if (!res.ok) {
@@ -5584,7 +5609,10 @@ function GradeTestPanel({ assignments }) {
       if (cover && !out.covered) setErr("표지를 못 붙여서 시험지만 만들었어요. 다시 눌러 보세요.");
       const url = URL.createObjectURL(out.blob);
       const span = days.length === 1 ? `Day${days[0].n}` : `Day${days[0].n}-${days[days.length - 1].n}`;
-      setPdf({ url, pages: days.length, covered: out.covered, name: `${cur.book.replace(/\s+/g, "_")}_${span}_단어시험지.pdf` });
+      const r = rand ? round + 1 : 0;
+      if (rand) setRound(r);
+      setPdf({ url, pages: sheets.length, keys: keys.length, nv, r, covered: out.covered,
+               name: `${cur.book.replace(/\s+/g, "_")}_${span}${rand ? "_랜덤" + r : ""}_단어시험지.pdf` });
     } catch (e) {
       setErr("시험지를 못 만들었어요: " + e.message);
     }
@@ -5626,20 +5654,39 @@ function GradeTestPanel({ assignments }) {
         {[["kor_to_eng", "뜻 보고 영어 쓰기"], ["eng_to_kor", "영어 보고 뜻 쓰기"]].map(([k, l]) => (
           <button key={k} className={dir === k ? "btn" : "btn-ghost"} style={chip} onClick={() => { setDir(k); dropPdf(); }}>{l}</button>
         ))}
-        <label style={{ fontSize: 13, display: "flex", gap: 5, alignItems: "center", marginLeft: 6 }}>
-          <input type="checkbox" checked={shuffle} onChange={e => { setShuffle(e.target.checked); dropPdf(); }} /> 단어 순서 섞기
+      </div>
+      <div className="row" style={{ gap: 6, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
+        {[["seq", "📋 순서대로"], ["rand", "🔀 랜덤 (누를 때마다 새로 섞기)"]].map(([k, l]) => (
+          <button key={k} className={order === k ? "btn" : "btn-ghost"} style={chip} onClick={() => { setOrder(k); setRound(0); dropPdf(); }}>{l}</button>
+        ))}
+        {order === "rand" && (
+          <span style={{ display: "flex", gap: 4, alignItems: "center", marginLeft: 6, fontSize: 13 }}>
+            형
+            {[1, 2, 3].map(n => (
+              <button key={n} className={versions === n ? "btn" : "btn-ghost"} style={{ fontSize: 12, padding: "4px 9px" }}
+                onClick={() => { setVersions(n); dropPdf(); }}>{n === 1 ? "한 가지" : n === 2 ? "A·B형" : "A·B·C형"}</button>
+            ))}
+          </span>
+        )}
+      </div>
+      <div className="row" style={{ gap: 6, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
+        <label style={{ fontSize: 13, display: "flex", gap: 5, alignItems: "center" }}>
+          <input type="checkbox" checked={answers} onChange={e => { setAnswers(e.target.checked); dropPdf(); }} /> 정답지 같이 (맨 뒤)
         </label>
         <label style={{ fontSize: 13, display: "flex", gap: 5, alignItems: "center", marginLeft: 6 }}>
           <input type="checkbox" checked={cover} onChange={e => { setCover(e.target.checked); dropPdf(); }} /> 표지 넣기
         </label>
       </div>
       <button className="btn" disabled={busy || !picked.length} onClick={make}>
-        {busy ? "만드는 중… 서버가 자고 있으면 1분쯤 걸려요" : picked.length ? `시험지 만들기 (${picked.length}장)` : "Day를 골라 주세요"}
+        {busy ? "만드는 중… 서버가 자고 있으면 1분쯤 걸려요"
+          : !picked.length ? "Day를 골라 주세요"
+          : order === "rand" && round ? `🔀 다시 섞어 새 시험지 만들기 (${picked.length * versions}장)`
+          : `시험지 만들기 (${picked.length * (order === "rand" ? versions : 1)}장)`}
       </button>
       {err && <div style={{ color: "#C0392B", fontSize: 13, marginTop: 8 }}>{err}</div>}
       {pdf && (
         <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 12 }}>
-          <span style={{ fontSize: 13 }}>✅ {pdf.covered ? "표지 + " : ""}{pdf.pages}장 완성</span>
+          <span style={{ fontSize: 13 }}>✅ {pdf.r ? `랜덤 ${pdf.r}번째 · ` : ""}{pdf.covered ? "표지 + " : ""}{pdf.nv > 1 ? `${pdf.nv}가지 형 ` : ""}{pdf.pages}장{pdf.keys ? ` + 정답 ${pdf.keys}장` : ""} 완성</span>
           <a className="btn" href={pdf.url} target="_blank" rel="noopener" style={{ textDecoration: "none" }}>🖨 열어서 인쇄</a>
           <a className="btn-ghost" href={pdf.url} download={pdf.name} style={{ textDecoration: "none" }}>⬇ 내려받기</a>
         </div>
