@@ -5667,6 +5667,7 @@ function wordBooks(assignments) {
    ★순서대로/랜덤(원장 2026-12-09 "클래스카드처럼 누를 때마다 섞여서 재시험에 도움") —
    랜덤이면 누를 때마다 새로 섞고, A·B·C형으로 옆자리끼리 순서를 다르게 낼 수 있다.
    섞은 시험지는 정답지 없이는 채점을 못 하니 섞는 일은 여기(화면)서 하고, 같은 순서로 정답지를 뒤에 붙인다. */
+const VS_CHUNK = 10;   // 시험지 한 번에 받는 장 수(무료 생성기에서 약 50초)
 function VocabSheetMaker({ book, days, unitWord = "Day" }) {
   const [picked, setPicked] = useState([]);       // 고른 장 번호
   const [dir, setDir] = useState("kor_to_eng");
@@ -5676,6 +5677,7 @@ function VocabSheetMaker({ book, days, unitWord = "Day" }) {
   const [round, setRound] = useState(0);          // 몇 번째로 섞은 것인지(다시 섞기 표시용)
   const [cover, setCover] = useState(true);       // 맨 앞에 그 권 표지(단어급수만)
   const [busy, setBusy] = useState(false);
+  const [prog, setProg] = useState(null);   // 나눠 받는 중 몇 번째 묶음인지
   const [err, setErr] = useState("");
   const [pdf, setPdf] = useState(null);
   const hasCover = !!bookGradeOf(book);
@@ -5706,19 +5708,45 @@ function VocabSheetMaker({ book, days, unitWord = "Day" }) {
     const keys = answers ? sheets.map(u => ({ ...u, unit_title: u.unit_title + " · 정답", answers: true })) : [];
     setBusy(true); dropPdf();
     try {
-      const res = await fetch("/api/vocab-test", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          academy_name: testAcademy(book), book_title: book, direction: dir, shuffle: false,
-          units: sheets.concat(keys),
-        }),
-      });
-      if (!res.ok) {
-        let detail = "생성기 응답 오류 (" + res.status + ")";
-        try { const j = await res.json(); detail = j.detail || detail; } catch (_) {}
-        throw new Error(detail);
+      // ★나눠 받기(원장 2026-12-14): 생성기가 무료 서버라 한 번에 30쪽 넘게 보내면 시간 초과(502)가 났다.
+      //   VS_CHUNK 장씩 차례로 받아(한 묶음 약 40초) 화면에서 pdf-lib 로 이어 붙인다. 묶음 하나가 실패하면 한 번 더.
+      const all = sheets.concat(keys);
+      const parts = [];
+      for (let i = 0; i < all.length; i += VS_CHUNK) parts.push(all.slice(i, i + VS_CHUNK));
+      const blobs = [];
+      for (let p = 0; p < parts.length; p++) {
+        setProg(parts.length > 1 ? { n: p + 1, of: parts.length } : null);
+        let lastErr = null;
+        for (let t = 0; t < 2; t++) {
+          if (t) await new Promise(r => setTimeout(r, 15000));
+          try {
+            const res = await fetch("/api/vocab-test", {
+              method: "POST", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                academy_name: testAcademy(book), book_title: book, direction: dir, shuffle: false,
+                units: parts[p],
+              }),
+            });
+            if (!res.ok) {
+              let detail = "생성기 응답 오류 (" + res.status + ")";
+              try { const j = await res.json(); detail = j.detail || detail; } catch (_) {}
+              throw new Error(detail);
+            }
+            blobs.push(await res.blob()); lastErr = null; break;
+          } catch (e) { lastErr = e; }
+        }
+        if (lastErr) throw new Error((parts.length > 1 ? `${p + 1}/${parts.length}번째 묶음: ` : "") + lastErr.message);
       }
-      const raw = await res.blob();
+      let raw = blobs[0];
+      if (blobs.length > 1) {
+        const L = await loadPdfLib().catch(() => { throw new Error("PDF 합치는 도구를 못 받았어요"); });
+        const doc = await L.PDFDocument.create();
+        for (const b of blobs) {
+          const src = await L.PDFDocument.load(await b.arrayBuffer());
+          (await doc.copyPages(src, src.getPageIndices())).forEach(pg => doc.addPage(pg));
+        }
+        raw = new Blob([await doc.save()], { type: "application/pdf" });
+      }
       const out = cover && hasCover ? await withGradeCover(raw, book) : { blob: raw, covered: false };
       if (cover && hasCover && !out.covered) setErr("표지를 못 붙여서 시험지만 만들었어요. 다시 눌러 보세요.");
       const url = URL.createObjectURL(out.blob);
@@ -5730,7 +5758,7 @@ function VocabSheetMaker({ book, days, unitWord = "Day" }) {
     } catch (e) {
       setErr("시험지를 못 만들었어요: " + e.message + " — 생성기 서버가 자는 중이면 20~60초 뒤 다시 눌러 주세요.");
     }
-    setBusy(false);
+    setBusy(false); setProg(null);
   };
 
   if (!days.length) return <div className="muted" style={{ fontSize: 13 }}>이 교재에는 단어가 든 과제가 없어요.</div>;
@@ -5779,7 +5807,7 @@ function VocabSheetMaker({ book, days, unitWord = "Day" }) {
       )}
     </div>
     <button className="btn" disabled={busy || !picked.length} onClick={make}>
-      {busy ? "만드는 중… 서버가 자고 있으면 1분쯤 걸려요"
+      {busy ? (prog ? `만드는 중… ${prog.n}/${prog.of}번째 묶음 (묶음마다 40초쯤)` : "만드는 중… 서버가 자고 있으면 1분쯤 걸려요")
         : !picked.length ? (unitWord === "Day" ? "Day를 골라 주세요" : "과제를 골라 주세요")
         : order === "rand" && round ? `🔀 다시 섞어 새 시험지 만들기 (${picked.length * versions}장)`
         : `시험지 만들기 (${picked.length * (order === "rand" ? versions : 1)}장)`}
