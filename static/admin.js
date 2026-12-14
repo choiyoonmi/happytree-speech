@@ -5667,7 +5667,7 @@ function wordBooks(assignments) {
    ★순서대로/랜덤(원장 2026-12-09 "클래스카드처럼 누를 때마다 섞여서 재시험에 도움") —
    랜덤이면 누를 때마다 새로 섞고, A·B·C형으로 옆자리끼리 순서를 다르게 낼 수 있다.
    섞은 시험지는 정답지 없이는 채점을 못 하니 섞는 일은 여기(화면)서 하고, 같은 순서로 정답지를 뒤에 붙인다. */
-const VS_CHUNK = 10;   // 시험지 한 번에 받는 장 수(무료 생성기에서 약 50초)
+const VS_CHUNK = 10;   // 시험지 한 번에 받는 장 수(무료 생성기에서 약 1분)
 function VocabSheetMaker({ book, days, unitWord = "Day" }) {
   const [picked, setPicked] = useState([]);       // 고른 장 번호
   const [dir, setDir] = useState("kor_to_eng");
@@ -5709,7 +5709,7 @@ function VocabSheetMaker({ book, days, unitWord = "Day" }) {
     setBusy(true); dropPdf();
     try {
       // ★나눠 받기(원장 2026-12-14): 생성기가 무료 서버라 한 번에 30쪽 넘게 보내면 시간 초과(502)가 났다.
-      //   VS_CHUNK 장씩 차례로 받아(한 묶음 약 40초) 화면에서 pdf-lib 로 이어 붙인다. 묶음 하나가 실패하면 한 번 더.
+      //   VS_CHUNK 장씩 차례로 받아(한 묶음 약 1분) 화면에서 pdf-lib 로 이어 붙인다. 묶음 하나가 실패하면 한 번 더.
       const all = sheets.concat(keys);
       const parts = [];
       for (let i = 0; i < all.length; i += VS_CHUNK) parts.push(all.slice(i, i + VS_CHUNK));
@@ -5807,7 +5807,7 @@ function VocabSheetMaker({ book, days, unitWord = "Day" }) {
       )}
     </div>
     <button className="btn" disabled={busy || !picked.length} onClick={make}>
-      {busy ? (prog ? `만드는 중… ${prog.n}/${prog.of}번째 묶음 (묶음마다 40초쯤)` : "만드는 중… 서버가 자고 있으면 1분쯤 걸려요")
+      {busy ? (prog ? `만드는 중… ${prog.n}/${prog.of}번째 묶음 (묶음마다 1분쯤)` : "만드는 중… 서버가 자고 있으면 1분쯤 걸려요")
         : !picked.length ? (unitWord === "Day" ? "Day를 골라 주세요" : "과제를 골라 주세요")
         : order === "rand" && round ? `🔀 다시 섞어 새 시험지 만들기 (${picked.length * versions}장)`
         : `시험지 만들기 (${picked.length * (order === "rand" ? versions : 1)}장)`}
