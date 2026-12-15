@@ -33,6 +33,18 @@ document.addEventListener('DOMContentLoaded',function(){links();txt(document.bod
 <script src="/vendor/react-18.2.0.min.js"></script>
 <script src="/vendor/react-dom-18.2.0.min.js"></script>
 <link rel="stylesheet" href="/app.css">
+<!-- 그래머리(Grammarly) 같은 맞춤법 부가기능이 영어 입력칸에서 답을 알려 주지 않게 막음(2026-12-15) -->
+<style>grammarly-extension,grammarly-popups,grammarly-desktop-integration,grammarly-extension-vbars{display:none!important}</style>
+<script>
+(function(){
+  var A={"data-gramm":"false","data-gramm_editor":"false","data-enable-grammarly":"false","spellcheck":"false"};
+  var Q='input,textarea,[contenteditable]';
+  function one(el){for(var k in A)if(el.getAttribute(k)!==A[k])el.setAttribute(k,A[k]);}
+  function scan(n){if(n.nodeType!==1)return;if(n.matches(Q))one(n);n.querySelectorAll(Q).forEach(one);}
+  scan(document.documentElement);
+  new MutationObserver(function(ms){ms.forEach(function(m){m.addedNodes.forEach(scan);});}).observe(document.documentElement,{childList:true,subtree:true});
+})();
+</script>
 </head>
 <body>
 <div id="root"></div>
