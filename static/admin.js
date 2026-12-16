@@ -2,6 +2,13 @@
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 
+/* ★받는 사람이 비면 서버는 '전체'로 본다 → 전교생 화면에 뜬다(2026-12-16 초6 B반 문장 과제가 초1~초6에게 나감).
+   전체로 낼 때는 반드시 한 번 더 묻는다. */
+function confirmSendAll(students, what) {
+  return confirm(`⚠ 받는 사람이 「전체」예요!\n\n${what}\n→ 초1부터 고등까지 학생 ${(students || []).length}명 모두의 화면에 떠요.\n\n` +
+    `한 반이나 몇 명에게만 내려면 [취소]를 누르고 「반별」이나 「개별」을 고르세요.\n\n정말 전체에게 낼까요?`);
+}
+
 /* 동명이인 구분 — 배정 버튼에 이름만 있으면 누구인지 알 수 없다.
    실제로 박수현(초3)과 박수현(초6)이 섞여, 초3 학생에게 초6 숙제가 배정되고
    그 집 학부모께 알림톡까지 나간 적이 있다(2026-10-01).
@@ -862,6 +869,8 @@ function BulkUpload({ students, assignments, reload, onClose }) {
       if (!ids.length) return setErr("학생을 선택해주세요.");
       assignedIds = ids;
     }
+    if (mode === "class" && !assignedIds.length) return setErr("고른 반에 학생이 없어요. 반을 다시 골라주세요.");
+    if (mode === "all" && !confirmSendAll(students, `「${title.trim()}」 교재 통째로`)) return;
     if (!hidden && already.length && !confirm(
       already.map(x => `${x.name}: 이미 「${title.trim()}」 과제 ${x.n}개`).join("\n") +
       `\n\n그대로 등록하면 같은 ${unitLabel} 가 두 번 나가요.\n` +
@@ -1293,13 +1302,15 @@ function AdminAssignments({ students, assignments, reload, voice }) {
       if (!ids.length) return setErr("학생을 선택해주세요.");
       assignedIds = ids;
     }
+    if (mode === "class" && !assignedIds.length) return setErr("고른 반에 학생이 없어요. 반을 다시 골라주세요.");
+    if (mode === "all" && !confirmSendAll(students, `「${title.trim()}」`)) return;
     try {
       await apiPost("/assignments", {
         title, type, items, meanings, dueDate: mode==="hidden" ? null : (due || null), rounds, assignedIds,
         assignedClasses: mode==="class" ? classes : [], published: mode!=="hidden",
         recordMode: type==="sentence" ? recordMode : "each"
       });
-      setTitle(""); setList(""); setDue(""); setRounds(3); setRecordMode("each"); setMode("all"); setClasses([]); setIds([]);
+      setTitle(""); setList(""); setDue(""); setRounds(3); setRecordMode("each"); setMode("hidden"); setClasses([]); setIds([]);   // ★올린 뒤에도 보관함으로(전엔 all 이라 이어 올린 과제가 전교생에게 나갔다)
       setShow(false); setErr("");
       await reload();
     } catch (e) { setErr(e.message); }
@@ -2529,7 +2540,7 @@ function BookDetail({ book, group, list, reload, onBack, students, all }) {
   const toggleIn = (arr, set, v) => set(arr.includes(v) ? arr.filter(x => x !== v) : [...arr, v]);
 
   const saveOne = async (id, aType) => {
-    setBusy(true); setErr("");
+    setErr("");
     let assignedIds = [], assignedClasses = [];
     if (editMode === "class") {
       assignedClasses = editClasses;
@@ -2537,6 +2548,10 @@ function BookDetail({ book, group, list, reload, onBack, students, all }) {
     } else if (editMode === "individual") {
       assignedIds = editIds;
     }
+    if ((editMode === "class" || editMode === "individual") && !assignedIds.length)
+      return alert(editMode === "class" ? "반을 골라주세요. 아무 반도 안 고르면 전체 학생에게 나가요." : "학생을 골라주세요. 아무도 안 고르면 전체 학생에게 나가요.");
+    if (editMode === "all" && !confirmSendAll(students, `「${((list || []).find(x => x.id === id) || {}).title || "이 과제"}」`)) return;
+    setBusy(true);
     const published = editMode !== "hidden";
     const body = { dueDate: editDue || null, rounds: editRounds, assignedIds, assignedClasses, published, recordMode: editRecordMode };
     if (showItems) {
@@ -2886,6 +2901,7 @@ function BookDetail({ book, group, list, reload, onBack, students, all }) {
       if (!assignIds.length) return setErr("학생을 선택해주세요.");
       assignedIds = assignIds;
     }
+    if (assignMode === "class" && !assignedIds.length) return setErr("고른 반에 학생이 없어요. 반을 다시 골라주세요.");
     /* ★개별이 아니면 경고(원장 2026-10-02 "개별 선택 안 하면 경고 뜨게").
        반별·전체로 내면 이미 이 교재를 받고 있는 학생에게 같은 Day 가 한 벌 더 들어가 겹친다
        (배소이·추예린이 2~3벌씩 겹친 일, A-List 가 전교생 72명에게 퍼진 일). 받는 중인 학생 이름을 보여 준다. */
