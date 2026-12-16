@@ -99,7 +99,7 @@ function MuteBtn() {
 }
 
 // 시작 화면 — 버튼을 한 번 눌러야 소리(AudioContext)가 열린다
-function GameReady({ icon, name, how, onStart, onBack, onClassic, onShuffle, best, today }) {
+function GameReady({ icon, name, how, onStart, onBack, onClassic, onShuffle, best, today, note }) {
   return <>
     <button onClick={onBack} style={{ background: "none", color: "var(--navy)", fontWeight: 700, marginBottom: 10 }}>‹ 모드 선택</button>
     <div className="gm-sky" style={{ padding: "34px 20px 60px", textAlign: "center", color: "#fff" }}>
@@ -112,8 +112,9 @@ function GameReady({ icon, name, how, onStart, onBack, onClassic, onShuffle, bes
       {best > 0 && !isKin() && <div style={{ marginTop: 12, fontSize: 13, color: "#E4C766", fontWeight: 700 }}>🏆 내 최고 기록 {best.toLocaleString()}점</div>}
       <div className="gm-ground">🌳<span>🌱</span>🌳<span>🌱</span>🌳</div>
     </div>
+    {note && <div style={{ background: "#FFF7E0", color: "#7A5B00", fontWeight: 800, fontSize: 14, textAlign: "center", padding: "10px 12px", borderRadius: 12, marginTop: 12, lineHeight: 1.5 }}>{note}</div>}
     <button className="btn full" style={{ marginTop: 12, fontSize: 18, padding: "14px 16px", background: "#C9A227", color: "#1B2E4C", fontWeight: 900 }}
-      onClick={() => { GameSfx.unlock(); onStart(); }}>▶ 게임 시작</button>
+      onClick={() => { GameSfx.unlock(); onStart(); }}>{note ? "🔁 이어서 다시 풀기" : "▶ 게임 시작"}</button>
     {onShuffle && <button className="btn-ghost" style={{ width: "100%", marginTop: 8 }} onClick={onShuffle}>🎲 다른 게임 하기</button>}
     {onClassic && <button onClick={onClassic} style={{ display: "block", margin: "12px auto 0", background: "none", color: "var(--navy-soft)", fontSize: 13, textDecoration: "underline" }}>
       게임 말고 차분하게 풀기 ›</button>}
@@ -136,7 +137,7 @@ function GameCountdown({ onDone }) {
 function GameResult({ icon, label, title, points, stars, stats, headline, isNewBest, best, wrong, onAgain, onBack, wrongLabel }) {
   const kin = isKin();
   const retry = React.useContext(GameRetryCtx);
-  useEffect(() => { GameSfx.win(); }, []);
+  useEffect(() => { GameSfx.win(); if (retry.finish) retry.finish(wrong || []); }, []);
   return <>
     <div className="gm-sky" style={{ padding: "26px 18px 56px", textAlign: "center", color: "#fff" }}>
       <div style={{ fontSize: 48, lineHeight: 1 }}>{icon}</div>
@@ -144,6 +145,7 @@ function GameResult({ icon, label, title, points, stars, stats, headline, isNewB
       <div style={{ fontSize: 12, opacity: .8, marginTop: 4 }}>{title}</div>
       {kin
         ? <div style={{ fontSize: 22, fontWeight: 800, marginTop: 14 }}>🌟 끝까지 다 했어요!</div>
+        : retry.must && retry.only ? <div style={{ fontSize: 18, fontWeight: 800, marginTop: 14 }}>🔁 다시 풀기 · 점수는 처음 그대로예요</div>
         : <>
           {stars != null && <div style={{ fontSize: 34, marginTop: 10, letterSpacing: 4 }}>{"⭐".repeat(stars)}<span style={{ opacity: .25 }}>{"⭐".repeat(3 - stars)}</span></div>}
           <div style={{ fontSize: 44, fontWeight: 900, marginTop: 4 }}>{(points || 0).toLocaleString()}<span style={{ fontSize: 18 }}>점</span></div>
@@ -164,16 +166,7 @@ function GameResult({ icon, label, title, points, stars, stats, headline, isNewB
         </div>
       ))}
     </>}
-    {retry.only && (!wrong || !wrong.length) && <div className="card" style={{ marginTop: 14, textAlign: "center", fontWeight: 800, color: "var(--good,#2E7D5B)" }}>🎯 틀렸던 단어를 이번엔 다 맞혔어요!</div>}
-    {retry.onRetry && wrong && wrong.length > 0 && (
-      <button className="btn full" style={{ marginTop: 14, background: "#D94A3D", color: "#fff", fontWeight: 800 }} onClick={() => retry.onRetry(wrong)}>
-        ❌ 틀린 것만 다시 풀기{kin ? "" : ` (${wrong.length}개)`}
-      </button>
-    )}
-    <div className="row" style={{ gap: 8, marginTop: 14 }}>
-      <button className="btn-ghost" style={{ flex: 1 }} onClick={onBack}>모드 선택으로</button>
-      <button className="btn" style={{ flex: 1, background: "#C9A227", color: "#1B2E4C", fontWeight: 800 }} onClick={onAgain}>🔁 {retry.only ? "처음부터 한 판" : "한 판 더"}</button>
-    </div>
+    <RedoFoot wrong={wrong || []} onBack={onBack} onAgain={onAgain} />
   </>;
 }
 const starsOf = (c, t) => { const p = t ? c / t : 0; return p >= .9 ? 3 : p >= .6 ? 2 : 1; };
@@ -189,6 +182,65 @@ const sayWord = (p, voice) => { try { playModel(p.audio, p.word, voice); } catch
    같은 게임을 틀린 단어만으로 다시 한다. 보기(오답 보기)는 전체 단어에서 뽑아야 하니 pairs 는 그대로 두고
    '문제로 낼 단어'만 only 로 좁힌다. 다시 푼 판은 점수를 저장하지 않는다(원래 판 기록이 그대로 남게). */
 const GameRetryCtx = React.createContext({ only: null, onRetry: null });
+/* ★🔁 2026-12-16 원장 "오답풀기까지 완료해야 완료별 · 새 점수로는 안 들어가게 · 바로 이어서 풀기".
+   아직 안 끝낸 단계(gate)에서 틀린 것이 있으면 onDone(완료 저장)을 바로 부르지 않는다.
+   틀린 것과 처음 점수를 서버에 맡겨 두고(onHold) 틀린 것만 이어서 다시 풀게 해, 다 맞히면 그때 처음 점수로 저장한다.
+   나갔다 와도 서버에 맡긴 것(held)부터 이어 한다. 한 낱말을 5번 틀리면 넘어간다(갇힘 방지).
+   이미 끝낸 단계의 복습은 예전처럼 '틀린 것만 다시 풀기'를 골라서 한다. */
+const REDO_MAX = 5;
+function useRedo({ pairs, gate, held, scored, noun, onHold, onDone }) {
+  const [only, setOnly] = useState(() => {
+    if (!gate || !held || !held.wrong) return null;
+    const set = new Set(held.wrong), l = pairs.filter(p => set.has(p.word));
+    return l.length ? l : null;
+  });
+  const [must, setMust] = useState(!!only);      // 꼭 다시 풀어야 하는 중인가
+  const [state, setState] = useState(null);      // 결과 화면: left(더 풀기) | done(다 맞힘) | null
+  const [round, setRound] = useState(0);
+  const first = useRef(only && held ? [held.correct || 0, held.total || 0] : null), miss = useRef({}), left = useRef([]), open = useRef(gate);
+  useEffect(() => { if (!gate) open.current = false; }, [gate]);
+  const done = (...a) => { if (only) return; if (!open.current) { onDone(...a); return; } first.current = a; };
+  const finish = (wrong) => {
+    if (!open.current || (only && !must)) return;
+    const seen = new Set(), w = wrong.filter(p => !seen.has(p.word) && seen.add(p.word));
+    const [c, t] = first.current || [0, 0];
+    if (!only && scored && !c && t >= 3) { onDone(c, t); return; }   // 하나도 못 맞힌 판(켜 두기만 한 것)은 서버가 안 받는다 — 한 판 더
+    if (only) w.forEach(p => { miss.current[p.word] = (miss.current[p.word] || 0) + 1; });
+    const l = w.filter(p => (miss.current[p.word] || 0) < REDO_MAX);
+    if (!l.length) { open.current = false; setState(only ? "done" : null); if (only) onDone(c, t, { redo: true }); else onDone(c, t); return; }
+    left.current = l; setMust(true); setState("left");
+    onHold({ correct: c, total: t, wrong: l.map(p => p.word), redo: !!only });
+  };
+  const go = (l) => { setOnly(l); setState(null); setRound(r => r + 1); };
+  const ctx = { only, must, state, noun: noun || "단어", finish, next: () => go(left.current.slice()), onRetry: (w) => { setMust(false); go(w.slice()); } };
+  const banner = only && <div style={{ background: must ? "#FFF7E0" : "#FBEFEC", color: must ? "#7A5B00" : "var(--danger)", fontWeight: 800, fontSize: 13, textAlign: "center", padding: "6px 10px", borderRadius: 10, marginBottom: 8 }}>
+    {must ? `🔁 틀린 ${ctx.noun} ${isKin() ? "" : only.length + "개"}만 다시 풀어요 · 점수는 처음 그대로예요` : `❌ 틀린 ${ctx.noun} ${only.length}개만 다시 풀어요 · 점수는 저장되지 않아요`}</div>;
+  return { only, must, round, ctx, done, banner, again: () => { setMust(false); go(null); } };
+}
+const redoNote = (held, noun) => held && held.wrong && held.wrong.length ? `🔁 지난번에 틀린 ${noun || "단어"}${isKin() ? "" : " " + held.wrong.length + "개"}만 더 풀면 이 단계가 끝나요!` : null;
+/* 결과 화면 아래쪽 — 더 풀 것이 남았으면 '이어서 다시 풀기'만, 아니면 예전 단추들 */
+function RedoFoot({ wrong, onBack, onAgain }) {
+  const r = React.useContext(GameRetryCtx), kin = isKin();
+  if (r.state === "left") return <>
+    <div className="card" style={{ marginTop: 14, textAlign: "center", background: "#FFF7E0", borderColor: "#EBD28A", lineHeight: 1.6 }}>
+      <b style={{ color: "#7A5B00" }}>틀린 {r.noun}만 다시 풀면 완료돼요!</b>
+      <div className="muted" style={{ fontSize: 12.5, marginTop: 2 }}>위에서 한 번 보고 이어서 풀어요{kin ? "" : " · 점수는 처음 푼 그대로"}</div></div>
+    <button className="btn full" style={{ marginTop: 10, fontSize: 17, padding: "14px 16px", background: "#D94A3D", color: "#fff", fontWeight: 900 }} onClick={r.next}>🔁 이어서 다시 풀기</button>
+    <button className="btn-ghost" style={{ width: "100%", marginTop: 8 }} onClick={onBack}>나중에 하기 (남은 것부터 이어져요)</button>
+  </>;
+  return <>
+    {r.only && (r.state === "done" || !wrong.length) && <div className="card" style={{ marginTop: 14, textAlign: "center", fontWeight: 800, color: "var(--good,#2E7D5B)" }}>🎯 틀렸던 {r.noun}까지 끝까지 다시 풀었어요!</div>}
+    {r.onRetry && r.state !== "done" && wrong.length > 0 && (
+      <button className="btn full" style={{ marginTop: 14, background: "#D94A3D", color: "#fff", fontWeight: 800 }} onClick={() => r.onRetry(wrong)}>
+        ❌ 틀린 것만 다시 풀기{kin ? "" : ` (${wrong.length}개)`}
+      </button>
+    )}
+    <div className="row" style={{ gap: 8, marginTop: 14 }}>
+      <button className={onAgain ? "btn-ghost" : "btn full"} style={{ flex: 1 }} onClick={onBack}>모드 선택으로</button>
+      {onAgain && <button className="btn" style={{ flex: 1, background: "#C9A227", color: "#1B2E4C", fontWeight: 800 }} onClick={onAgain}>🔁 {r.only ? "처음부터 한 판" : "한 판 더"}</button>}
+    </div>
+  </>;
+}
 function gamePick(pairs, n, only) {
   if (only && only.length) { const set = new Set(only.map(p => p.word)); return shuffleArr(pairs.filter(p => set.has(p.word))); }
   return shuffleArr(pairs).slice(0, n);
@@ -1327,25 +1379,22 @@ function todayGameIndex(stage, uid, aid) {
 }
 function todayGame(stage, uid, aid) { return gamePool(stage)[todayGameIndex(stage, uid, aid)]; }
 
-function GameStage({ stage, pairs, title, voice, uid, aid, limit, onBack, onDone, onClassic }) {
+function GameStage({ stage, pairs, title, voice, uid, aid, limit, onBack, onDone, onClassic, gate, held, scored, noun, onHold }) {
   const pool = gamePool(stage);
   const start = todayGameIndex(stage, uid, aid);
   const [idx, setIdx] = useState(start);
   const [playing, setPlaying] = useState(false);
-  const [round, setRound] = useState(0);
-  const [only, setOnly] = useState(null);   // 오답만 다시 풀 때 그 단어들
+  const R = useRedo({ pairs, gate, held, scored, noun, onHold, onDone });   // 🔁 오답만 이어서 다시 풀기
   useEffect(() => { try { prefetchWords((pairs || []).filter(p => !p.audio).map(p => p.word)); } catch (e) {} }, [pairs && pairs.length]);
   const g = pool[idx % pool.length];
   const bestKey = g.id + "_" + (uid || "");
-  if (!playing) return <GameReady icon={g.icon} name={g.name} how={g.how} best={gameBest(bestKey)} today={idx === start}
+  if (!playing) return <GameReady icon={g.icon} name={g.name} how={g.how} best={gameBest(bestKey)} today={idx === start} note={R.only ? redoNote(held, noun) : null}
     onStart={() => setPlaying(true)} onBack={onBack} onClassic={onClassic}
     onShuffle={pool.length > 1 ? () => setIdx(n => (n + 1) % pool.length) : null} />;
   const C = g.Comp;
-  const retry = { only, onRetry: (wrong) => { setOnly(wrong.slice()); setRound(r => r + 1); } };
-  return <GameRetryCtx.Provider value={retry}>
-    {only && <div style={{ background: "#FBEFEC", color: "var(--danger)", fontWeight: 800, fontSize: 13, textAlign: "center", padding: "6px 10px", borderRadius: 10, marginBottom: 8 }}>
-      ❌ 틀린 단어 {only.length}개만 다시 풀어요 · 점수는 저장되지 않아요</div>}
-    <C key={g.id + round} pairs={pairs} title={title} voice={voice} uid={uid} bestKey={bestKey} label={g.name} icon={g.icon} skin={g.skin}
-      limit={limit} onBack={onBack} onDone={only ? () => {} : onDone} onAgain={() => { setOnly(null); setRound(r => r + 1); }} />
+  return <GameRetryCtx.Provider value={R.ctx}>
+    {R.banner}
+    <C key={g.id + R.round} pairs={pairs} title={title} voice={voice} uid={uid} bestKey={bestKey + (R.only ? "_redo" : "")} label={g.name} icon={g.icon} skin={g.skin}
+      limit={limit} onBack={onBack} onDone={R.done} onAgain={R.again} />
   </GameRetryCtx.Provider>;
 }

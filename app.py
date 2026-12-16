@@ -5865,9 +5865,32 @@ def save_vocab_result(assignment_id: str, student_id: str, payload: dict = Body(
             _by0 = (load_vocab(student_id).get(assignment_id) or {}).get("byMode") or {}
             if not all(k in _by0 for k in _stg0):
                 raise HTTPException(403, ("문장" if _early.get("type") == "sentence" else "단어") + "녹음을 모든 회차 끝까지 하고 제출해야 익힘을 할 수 있어요.")
+    # ★12/16 오답 다시 풀기(원장 "오답풀기까지 완료해야 완료별, 새 점수로는 안 들어가게") — 한 판을 다 풀었는데 틀린 것이 남았으면
+    #   wrong(틀린 낱말·문장)과 처음 점수만 redo 칸에 적어 두고 '단계 완료'로는 치지 않는다. 다 맞히면 wrong 없이(redo=true) 다시 온다.
+    _wrong = payload.get("wrong")
+    if isinstance(_wrong, list) and _wrong:
+        with _sub_lock(student_id):
+            data = load_vocab(student_id)
+            rec = data.get(assignment_id) or {}
+            if not rec.get("startedAt"):
+                rec["startedAt"] = now
+            redo = rec.get("redo") or {}
+            old = redo.get(mode) if payload.get("redo") else None
+            redo[mode] = {"correct": (old or {}).get("correct", correct), "total": (old or {}).get("total", total),
+                          "wrong": [str(w)[:400] for w in _wrong[:100]], "at": now}
+            rec["redo"] = redo
+            data[assignment_id] = rec
+            save_vocab(student_id, data)
+        return {**rec, "pending": True}
     with _sub_lock(student_id):
         data = load_vocab(student_id)
         rec = data.get(assignment_id) or {"attempts": 0, "best": 0, "byMode": {}}
+        _held = (rec.get("redo") or {}).pop(mode, None)
+        if not rec.get("redo"):
+            rec.pop("redo", None)
+        if _held and payload.get("redo") and not is_noscore and int(_held.get("total") or 0) > 0:   # 점수는 처음 푼 것 그대로
+            correct, total = int(_held.get("correct") or 0), int(_held["total"])
+            score = round(correct * 100 / total)
         if not rec.get("startedAt"):
             rec["startedAt"] = now
         rec["attempts"] = rec.get("attempts", 0) + 1

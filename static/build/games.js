@@ -208,7 +208,8 @@ function GameReady(_ref) {
     onClassic = _ref.onClassic,
     onShuffle = _ref.onShuffle,
     best = _ref.best,
-    today = _ref.today;
+    today = _ref.today,
+    note = _ref.note;
   return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
     onClick: onBack,
     style: {
@@ -277,7 +278,19 @@ function GameReady(_ref) {
     }
   }, "\uD83C\uDFC6 \uB0B4 \uCD5C\uACE0 \uAE30\uB85D ", best.toLocaleString(), "\uC810"), /*#__PURE__*/React.createElement("div", {
     className: "gm-ground"
-  }, "\uD83C\uDF33", /*#__PURE__*/React.createElement("span", null, "\uD83C\uDF31"), "\uD83C\uDF33", /*#__PURE__*/React.createElement("span", null, "\uD83C\uDF31"), "\uD83C\uDF33")), /*#__PURE__*/React.createElement("button", {
+  }, "\uD83C\uDF33", /*#__PURE__*/React.createElement("span", null, "\uD83C\uDF31"), "\uD83C\uDF33", /*#__PURE__*/React.createElement("span", null, "\uD83C\uDF31"), "\uD83C\uDF33")), note && /*#__PURE__*/React.createElement("div", {
+    style: {
+      background: "#FFF7E0",
+      color: "#7A5B00",
+      fontWeight: 800,
+      fontSize: 14,
+      textAlign: "center",
+      padding: "10px 12px",
+      borderRadius: 12,
+      marginTop: 12,
+      lineHeight: 1.5
+    }
+  }, note), /*#__PURE__*/React.createElement("button", {
     className: "btn full",
     style: {
       marginTop: 12,
@@ -291,7 +304,7 @@ function GameReady(_ref) {
       GameSfx.unlock();
       onStart();
     }
-  }, "\u25B6 \uAC8C\uC784 \uC2DC\uC791"), onShuffle && /*#__PURE__*/React.createElement("button", {
+  }, note ? "🔁 이어서 다시 풀기" : "▶ 게임 시작"), onShuffle && /*#__PURE__*/React.createElement("button", {
     className: "btn-ghost",
     style: {
       width: "100%",
@@ -365,6 +378,7 @@ function GameResult(_ref5) {
   var retry = React.useContext(GameRetryCtx);
   useEffect(function () {
     GameSfx.win();
+    if (retry.finish) retry.finish(wrong || []);
   }, []);
   return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "gm-sky",
@@ -397,7 +411,13 @@ function GameResult(_ref5) {
       fontWeight: 800,
       marginTop: 14
     }
-  }, "\uD83C\uDF1F \uB05D\uAE4C\uC9C0 \uB2E4 \uD588\uC5B4\uC694!") : /*#__PURE__*/React.createElement(React.Fragment, null, stars != null && /*#__PURE__*/React.createElement("div", {
+  }, "\uD83C\uDF1F \uB05D\uAE4C\uC9C0 \uB2E4 \uD588\uC5B4\uC694!") : retry.must && retry.only ? /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 18,
+      fontWeight: 800,
+      marginTop: 14
+    }
+  }, "\uD83D\uDD01 \uB2E4\uC2DC \uD480\uAE30 \xB7 \uC810\uC218\uB294 \uCC98\uC74C \uADF8\uB300\uB85C\uC608\uC694") : /*#__PURE__*/React.createElement(React.Fragment, null, stars != null && /*#__PURE__*/React.createElement("div", {
     style: {
       fontSize: 34,
       marginTop: 10,
@@ -482,47 +502,11 @@ function GameResult(_ref5) {
         textAlign: "right"
       }
     }, p.kor));
-  })), retry.only && (!wrong || !wrong.length) && /*#__PURE__*/React.createElement("div", {
-    className: "card",
-    style: {
-      marginTop: 14,
-      textAlign: "center",
-      fontWeight: 800,
-      color: "var(--good,#2E7D5B)"
-    }
-  }, "\uD83C\uDFAF \uD2C0\uB838\uB358 \uB2E8\uC5B4\uB97C \uC774\uBC88\uC5D4 \uB2E4 \uB9DE\uD614\uC5B4\uC694!"), retry.onRetry && wrong && wrong.length > 0 && /*#__PURE__*/React.createElement("button", {
-    className: "btn full",
-    style: {
-      marginTop: 14,
-      background: "#D94A3D",
-      color: "#fff",
-      fontWeight: 800
-    },
-    onClick: function onClick() {
-      return retry.onRetry(wrong);
-    }
-  }, "\u274C \uD2C0\uB9B0 \uAC83\uB9CC \uB2E4\uC2DC \uD480\uAE30", kin ? "" : " (".concat(wrong.length, "\uAC1C)")), /*#__PURE__*/React.createElement("div", {
-    className: "row",
-    style: {
-      gap: 8,
-      marginTop: 14
-    }
-  }, /*#__PURE__*/React.createElement("button", {
-    className: "btn-ghost",
-    style: {
-      flex: 1
-    },
-    onClick: onBack
-  }, "\uBAA8\uB4DC \uC120\uD0DD\uC73C\uB85C"), /*#__PURE__*/React.createElement("button", {
-    className: "btn",
-    style: {
-      flex: 1,
-      background: "#C9A227",
-      color: "#1B2E4C",
-      fontWeight: 800
-    },
-    onClick: onAgain
-  }, "\uD83D\uDD01 ", retry.only ? "처음부터 한 판" : "한 판 더")));
+  })), /*#__PURE__*/React.createElement(RedoFoot, {
+    wrong: wrong || [],
+    onBack: onBack,
+    onAgain: onAgain
+  }));
 }
 var starsOf = function starsOf(c, t) {
   var p = t ? c / t : 0;
@@ -551,6 +535,237 @@ var GameRetryCtx = React.createContext({
   only: null,
   onRetry: null
 });
+/* ★🔁 2026-12-16 원장 "오답풀기까지 완료해야 완료별 · 새 점수로는 안 들어가게 · 바로 이어서 풀기".
+   아직 안 끝낸 단계(gate)에서 틀린 것이 있으면 onDone(완료 저장)을 바로 부르지 않는다.
+   틀린 것과 처음 점수를 서버에 맡겨 두고(onHold) 틀린 것만 이어서 다시 풀게 해, 다 맞히면 그때 처음 점수로 저장한다.
+   나갔다 와도 서버에 맡긴 것(held)부터 이어 한다. 한 낱말을 5번 틀리면 넘어간다(갇힘 방지).
+   이미 끝낸 단계의 복습은 예전처럼 '틀린 것만 다시 풀기'를 골라서 한다. */
+var REDO_MAX = 5;
+function useRedo(_ref6) {
+  var pairs = _ref6.pairs,
+    gate = _ref6.gate,
+    held = _ref6.held,
+    scored = _ref6.scored,
+    noun = _ref6.noun,
+    onHold = _ref6.onHold,
+    onDone = _ref6.onDone;
+  var _useState5 = useState(function () {
+      if (!gate || !held || !held.wrong) return null;
+      var set = new Set(held.wrong),
+        l = pairs.filter(function (p) {
+          return set.has(p.word);
+        });
+      return l.length ? l : null;
+    }),
+    _useState6 = _slicedToArray(_useState5, 2),
+    only = _useState6[0],
+    setOnly = _useState6[1];
+  var _useState7 = useState(!!only),
+    _useState8 = _slicedToArray(_useState7, 2),
+    must = _useState8[0],
+    setMust = _useState8[1]; // 꼭 다시 풀어야 하는 중인가
+  var _useState9 = useState(null),
+    _useState10 = _slicedToArray(_useState9, 2),
+    state = _useState10[0],
+    setState = _useState10[1]; // 결과 화면: left(더 풀기) | done(다 맞힘) | null
+  var _useState11 = useState(0),
+    _useState12 = _slicedToArray(_useState11, 2),
+    round = _useState12[0],
+    setRound = _useState12[1];
+  var first = useRef(only && held ? [held.correct || 0, held.total || 0] : null),
+    miss = useRef({}),
+    left = useRef([]),
+    open = useRef(gate);
+  useEffect(function () {
+    if (!gate) open.current = false;
+  }, [gate]);
+  var done = function done() {
+    if (only) return;
+    for (var _len = arguments.length, a = new Array(_len), _key = 0; _key < _len; _key++) {
+      a[_key] = arguments[_key];
+    }
+    if (!open.current) {
+      onDone.apply(void 0, a);
+      return;
+    }
+    first.current = a;
+  };
+  var finish = function finish(wrong) {
+    if (!open.current || only && !must) return;
+    var seen = new Set(),
+      w = wrong.filter(function (p) {
+        return !seen.has(p.word) && seen.add(p.word);
+      });
+    var _ref7 = first.current || [0, 0],
+      _ref8 = _slicedToArray(_ref7, 2),
+      c = _ref8[0],
+      t = _ref8[1];
+    if (!only && scored && !c && t >= 3) {
+      onDone(c, t);
+      return;
+    } // 하나도 못 맞힌 판(켜 두기만 한 것)은 서버가 안 받는다 — 한 판 더
+    if (only) w.forEach(function (p) {
+      miss.current[p.word] = (miss.current[p.word] || 0) + 1;
+    });
+    var l = w.filter(function (p) {
+      return (miss.current[p.word] || 0) < REDO_MAX;
+    });
+    if (!l.length) {
+      open.current = false;
+      setState(only ? "done" : null);
+      if (only) onDone(c, t, {
+        redo: true
+      });else onDone(c, t);
+      return;
+    }
+    left.current = l;
+    setMust(true);
+    setState("left");
+    onHold({
+      correct: c,
+      total: t,
+      wrong: l.map(function (p) {
+        return p.word;
+      }),
+      redo: !!only
+    });
+  };
+  var go = function go(l) {
+    setOnly(l);
+    setState(null);
+    setRound(function (r) {
+      return r + 1;
+    });
+  };
+  var ctx = {
+    only: only,
+    must: must,
+    state: state,
+    noun: noun || "단어",
+    finish: finish,
+    next: function next() {
+      return go(left.current.slice());
+    },
+    onRetry: function onRetry(w) {
+      setMust(false);
+      go(w.slice());
+    }
+  };
+  var banner = only && /*#__PURE__*/React.createElement("div", {
+    style: {
+      background: must ? "#FFF7E0" : "#FBEFEC",
+      color: must ? "#7A5B00" : "var(--danger)",
+      fontWeight: 800,
+      fontSize: 13,
+      textAlign: "center",
+      padding: "6px 10px",
+      borderRadius: 10,
+      marginBottom: 8
+    }
+  }, must ? "\uD83D\uDD01 \uD2C0\uB9B0 ".concat(ctx.noun, " ").concat(isKin() ? "" : only.length + "개", "\uB9CC \uB2E4\uC2DC \uD480\uC5B4\uC694 \xB7 \uC810\uC218\uB294 \uCC98\uC74C \uADF8\uB300\uB85C\uC608\uC694") : "\u274C \uD2C0\uB9B0 ".concat(ctx.noun, " ").concat(only.length, "\uAC1C\uB9CC \uB2E4\uC2DC \uD480\uC5B4\uC694 \xB7 \uC810\uC218\uB294 \uC800\uC7A5\uB418\uC9C0 \uC54A\uC544\uC694"));
+  return {
+    only: only,
+    must: must,
+    round: round,
+    ctx: ctx,
+    done: done,
+    banner: banner,
+    again: function again() {
+      setMust(false);
+      go(null);
+    }
+  };
+}
+var redoNote = function redoNote(held, noun) {
+  return held && held.wrong && held.wrong.length ? "\uD83D\uDD01 \uC9C0\uB09C\uBC88\uC5D0 \uD2C0\uB9B0 ".concat(noun || "단어").concat(isKin() ? "" : " " + held.wrong.length + "개", "\uB9CC \uB354 \uD480\uBA74 \uC774 \uB2E8\uACC4\uAC00 \uB05D\uB098\uC694!") : null;
+};
+/* 결과 화면 아래쪽 — 더 풀 것이 남았으면 '이어서 다시 풀기'만, 아니면 예전 단추들 */
+function RedoFoot(_ref9) {
+  var wrong = _ref9.wrong,
+    onBack = _ref9.onBack,
+    onAgain = _ref9.onAgain;
+  var r = React.useContext(GameRetryCtx),
+    kin = isKin();
+  if (r.state === "left") return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "card",
+    style: {
+      marginTop: 14,
+      textAlign: "center",
+      background: "#FFF7E0",
+      borderColor: "#EBD28A",
+      lineHeight: 1.6
+    }
+  }, /*#__PURE__*/React.createElement("b", {
+    style: {
+      color: "#7A5B00"
+    }
+  }, "\uD2C0\uB9B0 ", r.noun, "\uB9CC \uB2E4\uC2DC \uD480\uBA74 \uC644\uB8CC\uB3FC\uC694!"), /*#__PURE__*/React.createElement("div", {
+    className: "muted",
+    style: {
+      fontSize: 12.5,
+      marginTop: 2
+    }
+  }, "\uC704\uC5D0\uC11C \uD55C \uBC88 \uBCF4\uACE0 \uC774\uC5B4\uC11C \uD480\uC5B4\uC694", kin ? "" : " · 점수는 처음 푼 그대로")), /*#__PURE__*/React.createElement("button", {
+    className: "btn full",
+    style: {
+      marginTop: 10,
+      fontSize: 17,
+      padding: "14px 16px",
+      background: "#D94A3D",
+      color: "#fff",
+      fontWeight: 900
+    },
+    onClick: r.next
+  }, "\uD83D\uDD01 \uC774\uC5B4\uC11C \uB2E4\uC2DC \uD480\uAE30"), /*#__PURE__*/React.createElement("button", {
+    className: "btn-ghost",
+    style: {
+      width: "100%",
+      marginTop: 8
+    },
+    onClick: onBack
+  }, "\uB098\uC911\uC5D0 \uD558\uAE30 (\uB0A8\uC740 \uAC83\uBD80\uD130 \uC774\uC5B4\uC838\uC694)"));
+  return /*#__PURE__*/React.createElement(React.Fragment, null, r.only && (r.state === "done" || !wrong.length) && /*#__PURE__*/React.createElement("div", {
+    className: "card",
+    style: {
+      marginTop: 14,
+      textAlign: "center",
+      fontWeight: 800,
+      color: "var(--good,#2E7D5B)"
+    }
+  }, "\uD83C\uDFAF \uD2C0\uB838\uB358 ", r.noun, "\uAE4C\uC9C0 \uB05D\uAE4C\uC9C0 \uB2E4\uC2DC \uD480\uC5C8\uC5B4\uC694!"), r.onRetry && r.state !== "done" && wrong.length > 0 && /*#__PURE__*/React.createElement("button", {
+    className: "btn full",
+    style: {
+      marginTop: 14,
+      background: "#D94A3D",
+      color: "#fff",
+      fontWeight: 800
+    },
+    onClick: function onClick() {
+      return r.onRetry(wrong);
+    }
+  }, "\u274C \uD2C0\uB9B0 \uAC83\uB9CC \uB2E4\uC2DC \uD480\uAE30", kin ? "" : " (".concat(wrong.length, "\uAC1C)")), /*#__PURE__*/React.createElement("div", {
+    className: "row",
+    style: {
+      gap: 8,
+      marginTop: 14
+    }
+  }, /*#__PURE__*/React.createElement("button", {
+    className: onAgain ? "btn-ghost" : "btn full",
+    style: {
+      flex: 1
+    },
+    onClick: onBack
+  }, "\uBAA8\uB4DC \uC120\uD0DD\uC73C\uB85C"), onAgain && /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    style: {
+      flex: 1,
+      background: "#C9A227",
+      color: "#1B2E4C",
+      fontWeight: 800
+    },
+    onClick: onAgain
+  }, "\uD83D\uDD01 ", r.only ? "처음부터 한 판" : "한 판 더")));
+}
 function gamePick(pairs, n, only) {
   if (only && only.length) {
     var set = new Set(only.map(function (p) {
@@ -588,61 +803,61 @@ function gameDistractors(pairs, q, n) {
 var RAIN_COLORS = ["#D94A3D", "#2E6FB0", "#B8901C", "#3E8E63"];
 
 // ================= 🌧️ 단어 비 =================
-function WordRainPlay(_ref6) {
-  var pairs = _ref6.pairs,
-    title = _ref6.title,
-    voice = _ref6.voice,
-    onBack = _ref6.onBack,
-    onDone = _ref6.onDone,
-    limit = _ref6.limit,
-    label = _ref6.label,
-    uid = _ref6.uid,
-    onAgain = _ref6.onAgain;
+function WordRainPlay(_ref10) {
+  var pairs = _ref10.pairs,
+    title = _ref10.title,
+    voice = _ref10.voice,
+    onBack = _ref10.onBack,
+    onDone = _ref10.onDone,
+    limit = _ref10.limit,
+    label = _ref10.label,
+    uid = _ref10.uid,
+    onAgain = _ref10.onAgain;
   var kin = isKin();
   var bestKey = "rain_" + (uid || "");
   var _React$useContext = React.useContext(GameRetryCtx),
     only = _React$useContext.only;
-  var _useState5 = useState(function () {
+  var _useState13 = useState(function () {
       return gamePick(pairs, limit || pairs.length, only).map(function (q) {
         return _objectSpread(_objectSpread({}, q), {}, {
           options: shuffleArr([q.kor].concat(_toConsumableArray(gameDistractors(pairs, q, 3))))
         });
       });
     }),
-    _useState6 = _slicedToArray(_useState5, 1),
-    qs = _useState6[0];
-  var _useState7 = useState("count"),
-    _useState8 = _slicedToArray(_useState7, 2),
-    phase = _useState8[0],
-    setPhase = _useState8[1]; // count | play | result
-  var _useState9 = useState(0),
-    _useState10 = _slicedToArray(_useState9, 2),
-    i = _useState10[0],
-    setI = _useState10[1];
-  var _useState11 = useState("fall"),
-    _useState12 = _slicedToArray(_useState11, 2),
-    status = _useState12[0],
-    setStatus = _useState12[1]; // fall | hit | wrong | miss
-  var _useState13 = useState(null),
-    _useState14 = _slicedToArray(_useState13, 2),
-    picked = _useState14[0],
-    setPicked = _useState14[1];
-  var _useState15 = useState(0),
+    _useState14 = _slicedToArray(_useState13, 1),
+    qs = _useState14[0];
+  var _useState15 = useState("count"),
     _useState16 = _slicedToArray(_useState15, 2),
-    points = _useState16[0],
-    setPoints = _useState16[1];
+    phase = _useState16[0],
+    setPhase = _useState16[1]; // count | play | result
   var _useState17 = useState(0),
     _useState18 = _slicedToArray(_useState17, 2),
-    combo = _useState18[0],
-    setCombo = _useState18[1];
-  var _useState19 = useState(null),
+    i = _useState18[0],
+    setI = _useState18[1];
+  var _useState19 = useState("fall"),
     _useState20 = _slicedToArray(_useState19, 2),
-    gain = _useState20[0],
-    setGain = _useState20[1]; // {v, key} 떠오르는 +점수
+    status = _useState20[0],
+    setStatus = _useState20[1]; // fall | hit | wrong | miss
   var _useState21 = useState(null),
     _useState22 = _slicedToArray(_useState21, 2),
-    _final = _useState22[0],
-    setFinal = _useState22[1];
+    picked = _useState22[0],
+    setPicked = _useState22[1];
+  var _useState23 = useState(0),
+    _useState24 = _slicedToArray(_useState23, 2),
+    points = _useState24[0],
+    setPoints = _useState24[1];
+  var _useState25 = useState(0),
+    _useState26 = _slicedToArray(_useState25, 2),
+    combo = _useState26[0],
+    setCombo = _useState26[1];
+  var _useState27 = useState(null),
+    _useState28 = _slicedToArray(_useState27, 2),
+    gain = _useState28[0],
+    setGain = _useState28[1]; // {v, key} 떠오르는 +점수
+  var _useState29 = useState(null),
+    _useState30 = _slicedToArray(_useState29, 2),
+    _final = _useState30[0],
+    setFinal = _useState30[1];
   var st = useRef({
     correct: 0,
     points: 0,
@@ -814,10 +1029,10 @@ function WordRainPlay(_ref6) {
     style: {
       height: SKY_H
     }
-  }, [[8, 14], [22, 46], [40, 10], [58, 34], [74, 18], [90, 44], [14, 70], [84, 72]].map(function (_ref7, k) {
-    var _ref8 = _slicedToArray(_ref7, 2),
-      x = _ref8[0],
-      y = _ref8[1];
+  }, [[8, 14], [22, 46], [40, 10], [58, 34], [74, 18], [90, 44], [14, 70], [84, 72]].map(function (_ref11, k) {
+    var _ref12 = _slicedToArray(_ref11, 2),
+      x = _ref12[0],
+      y = _ref12[1];
     return /*#__PURE__*/React.createElement("span", {
       key: k,
       className: "gm-star",
@@ -928,74 +1143,74 @@ var IS_LETTER = /[a-z]/i;
 var BUB = 48; // 글자 공 지름(px)
 var SHOOT_H = 300; // 하늘 높이
 var CANNON_Y = SHOOT_H - 26;
-function SpellShooterPlay(_ref9) {
-  var pairs = _ref9.pairs,
-    title = _ref9.title,
-    voice = _ref9.voice,
-    onBack = _ref9.onBack,
-    onDone = _ref9.onDone,
-    label = _ref9.label,
-    uid = _ref9.uid,
-    onAgain = _ref9.onAgain;
+function SpellShooterPlay(_ref13) {
+  var pairs = _ref13.pairs,
+    title = _ref13.title,
+    voice = _ref13.voice,
+    onBack = _ref13.onBack,
+    onDone = _ref13.onDone,
+    label = _ref13.label,
+    uid = _ref13.uid,
+    onAgain = _ref13.onAgain;
   var kin = isKin();
   var bestKey = "shoot_" + (uid || "");
   var _React$useContext2 = React.useContext(GameRetryCtx),
     only = _React$useContext2.only;
-  var _useState23 = useState(function () {
+  var _useState31 = useState(function () {
       return gamePick(pairs.filter(function (p) {
         return IS_LETTER.test(p.word);
       }), studyCount(pairs.length), only);
     }),
-    _useState24 = _slicedToArray(_useState23, 1),
-    qs = _useState24[0];
-  var _useState25 = useState("count"),
-    _useState26 = _slicedToArray(_useState25, 2),
-    phase = _useState26[0],
-    setPhase = _useState26[1];
-  var _useState27 = useState(0),
-    _useState28 = _slicedToArray(_useState27, 2),
-    i = _useState28[0],
-    setI = _useState28[1];
-  var _useState29 = useState(0),
-    _useState30 = _slicedToArray(_useState29, 2),
-    pos = _useState30[0],
-    setPos = _useState30[1]; // 다음에 쏠 글자 자리(글자 아닌 것은 건너뜀)
-  var _useState31 = useState(0),
-    _useState32 = _slicedToArray(_useState31, 2),
-    miss = _useState32[0],
-    setMiss = _useState32[1]; // 이 단어에서 틀린 횟수
-  var _useState33 = useState("go"),
+    _useState32 = _slicedToArray(_useState31, 1),
+    qs = _useState32[0];
+  var _useState33 = useState("count"),
     _useState34 = _slicedToArray(_useState33, 2),
-    wordState = _useState34[0],
-    setWordState = _useState34[1]; // go | done | gaveup
-  var _useState35 = useState([]),
+    phase = _useState34[0],
+    setPhase = _useState34[1];
+  var _useState35 = useState(0),
     _useState36 = _slicedToArray(_useState35, 2),
-    bubbles = _useState36[0],
-    setBubbles = _useState36[1]; // [{id,ch}] — 위치는 ref 에서 움직인다
-  var _useState37 = useState(null),
+    i = _useState36[0],
+    setI = _useState36[1];
+  var _useState37 = useState(0),
     _useState38 = _slicedToArray(_useState37, 2),
-    laser = _useState38[0],
-    setLaser = _useState38[1];
+    pos = _useState38[0],
+    setPos = _useState38[1]; // 다음에 쏠 글자 자리(글자 아닌 것은 건너뜀)
   var _useState39 = useState(0),
     _useState40 = _slicedToArray(_useState39, 2),
-    angle = _useState40[0],
-    setAngle = _useState40[1];
-  var _useState41 = useState([]),
+    miss = _useState40[0],
+    setMiss = _useState40[1]; // 이 단어에서 틀린 횟수
+  var _useState41 = useState("go"),
     _useState42 = _slicedToArray(_useState41, 2),
-    bursts = _useState42[0],
-    setBursts = _useState42[1];
-  var _useState43 = useState(0),
+    wordState = _useState42[0],
+    setWordState = _useState42[1]; // go | done | gaveup
+  var _useState43 = useState([]),
     _useState44 = _slicedToArray(_useState43, 2),
-    flashBad = _useState44[0],
-    setFlashBad = _useState44[1];
-  var _useState45 = useState(0),
+    bubbles = _useState44[0],
+    setBubbles = _useState44[1]; // [{id,ch}] — 위치는 ref 에서 움직인다
+  var _useState45 = useState(null),
     _useState46 = _slicedToArray(_useState45, 2),
-    points = _useState46[0],
-    setPoints = _useState46[1];
-  var _useState47 = useState(null),
+    laser = _useState46[0],
+    setLaser = _useState46[1];
+  var _useState47 = useState(0),
     _useState48 = _slicedToArray(_useState47, 2),
-    _final2 = _useState48[0],
-    setFinal = _useState48[1];
+    angle = _useState48[0],
+    setAngle = _useState48[1];
+  var _useState49 = useState([]),
+    _useState50 = _slicedToArray(_useState49, 2),
+    bursts = _useState50[0],
+    setBursts = _useState50[1];
+  var _useState51 = useState(0),
+    _useState52 = _slicedToArray(_useState51, 2),
+    flashBad = _useState52[0],
+    setFlashBad = _useState52[1];
+  var _useState53 = useState(0),
+    _useState54 = _slicedToArray(_useState53, 2),
+    points = _useState54[0],
+    setPoints = _useState54[1];
+  var _useState55 = useState(null),
+    _useState56 = _slicedToArray(_useState55, 2),
+    _final2 = _useState56[0],
+    setFinal = _useState56[1];
   var st = useRef({
     correct: 0,
     points: 0,
@@ -1384,10 +1599,10 @@ function SpellShooterPlay(_ref9) {
     style: {
       height: SHOOT_H
     }
-  }, [[8, 14], [22, 46], [40, 10], [58, 34], [74, 18], [90, 44]].map(function (_ref10, k) {
-    var _ref11 = _slicedToArray(_ref10, 2),
-      x = _ref11[0],
-      y = _ref11[1];
+  }, [[8, 14], [22, 46], [40, 10], [58, 34], [74, 18], [90, 44]].map(function (_ref14, k) {
+    var _ref15 = _slicedToArray(_ref14, 2),
+      x = _ref15[0],
+      y = _ref15[1];
     return /*#__PURE__*/React.createElement("span", {
       key: k,
       className: "gm-star",
@@ -1538,9 +1753,9 @@ function splitBoards(arr, size) {
 var textSize = function textSize(t, big, small) {
   return String(t || "").length > 9 ? small : big;
 };
-function GameHud(_ref12) {
-  var onBack = _ref12.onBack,
-    children = _ref12.children;
+function GameHud(_ref16) {
+  var onBack = _ref16.onBack,
+    children = _ref16.children;
   return /*#__PURE__*/React.createElement("div", {
     className: "gm-hud"
   }, /*#__PURE__*/React.createElement("button", {
@@ -1560,41 +1775,41 @@ function GameHud(_ref12) {
 
 // ================= 🧠 메모리 카드 (카드 암기) =================
 // 판을 시작하면 카드를 잠깐 다 보여 주고(외우기) 뒤집는다. 영어 카드를 열면 발음이 나온다.
-function MemoryPlay(_ref13) {
-  var pairs = _ref13.pairs,
-    title = _ref13.title,
-    voice = _ref13.voice,
-    onBack = _ref13.onBack,
-    onDone = _ref13.onDone,
-    label = _ref13.label,
-    icon = _ref13.icon,
-    bestKey = _ref13.bestKey,
-    onAgain = _ref13.onAgain;
+function MemoryPlay(_ref17) {
+  var pairs = _ref17.pairs,
+    title = _ref17.title,
+    voice = _ref17.voice,
+    onBack = _ref17.onBack,
+    onDone = _ref17.onDone,
+    label = _ref17.label,
+    icon = _ref17.icon,
+    bestKey = _ref17.bestKey,
+    onAgain = _ref17.onAgain;
   var kin = isKin();
-  var _useState49 = useState(function () {
+  var _useState57 = useState(function () {
       return splitBoards(shuffleArr(pairs).slice(0, Math.max(2, studyCount(pairs.length))), 6);
     }),
-    _useState50 = _slicedToArray(_useState49, 1),
-    boards = _useState50[0];
-  var _useState51 = useState(0),
-    _useState52 = _slicedToArray(_useState51, 2),
-    b = _useState52[0],
-    setB = _useState52[1];
-  var _useState53 = useState([]),
-    _useState54 = _slicedToArray(_useState53, 2),
-    cards = _useState54[0],
-    setCards = _useState54[1];
-  var _useState55 = useState(true),
-    _useState56 = _slicedToArray(_useState55, 2),
-    peek = _useState56[0],
-    setPeek = _useState56[1];
-  var _useState57 = useState("play"),
-    _useState58 = _slicedToArray(_useState57, 2),
-    phase = _useState58[0],
-    setPhase = _useState58[1];
+    _useState58 = _slicedToArray(_useState57, 1),
+    boards = _useState58[0];
   var _useState59 = useState(0),
     _useState60 = _slicedToArray(_useState59, 2),
-    force = _useState60[1];
+    b = _useState60[0],
+    setB = _useState60[1];
+  var _useState61 = useState([]),
+    _useState62 = _slicedToArray(_useState61, 2),
+    cards = _useState62[0],
+    setCards = _useState62[1];
+  var _useState63 = useState(true),
+    _useState64 = _slicedToArray(_useState63, 2),
+    peek = _useState64[0],
+    setPeek = _useState64[1];
+  var _useState65 = useState("play"),
+    _useState66 = _slicedToArray(_useState65, 2),
+    phase = _useState66[0],
+    setPhase = _useState66[1];
+  var _useState67 = useState(0),
+    _useState68 = _slicedToArray(_useState67, 2),
+    force = _useState68[1];
   var st = useRef({
     points: 0,
     misses: 0,
@@ -1781,53 +1996,53 @@ function MemoryPlay(_ref13) {
 }
 
 // ================= 🔗 짝 잇기 (카드 암기) =================
-function MatchPlay(_ref14) {
-  var pairs = _ref14.pairs,
-    title = _ref14.title,
-    voice = _ref14.voice,
-    onBack = _ref14.onBack,
-    onDone = _ref14.onDone,
-    label = _ref14.label,
-    icon = _ref14.icon,
-    bestKey = _ref14.bestKey,
-    onAgain = _ref14.onAgain;
+function MatchPlay(_ref18) {
+  var pairs = _ref18.pairs,
+    title = _ref18.title,
+    voice = _ref18.voice,
+    onBack = _ref18.onBack,
+    onDone = _ref18.onDone,
+    label = _ref18.label,
+    icon = _ref18.icon,
+    bestKey = _ref18.bestKey,
+    onAgain = _ref18.onAgain;
   var kin = isKin();
-  var _useState61 = useState(function () {
+  var _useState69 = useState(function () {
       return splitBoards(shuffleArr(pairs).slice(0, Math.max(2, studyCount(pairs.length))), 5);
     }),
-    _useState62 = _slicedToArray(_useState61, 1),
-    boards = _useState62[0];
-  var _useState63 = useState(0),
-    _useState64 = _slicedToArray(_useState63, 2),
-    b = _useState64[0],
-    setB = _useState64[1];
-  var _useState65 = useState({
+    _useState70 = _slicedToArray(_useState69, 1),
+    boards = _useState70[0];
+  var _useState71 = useState(0),
+    _useState72 = _slicedToArray(_useState71, 2),
+    b = _useState72[0],
+    setB = _useState72[1];
+  var _useState73 = useState({
       L: [],
       R: []
     }),
-    _useState66 = _slicedToArray(_useState65, 2),
-    cols = _useState66[0],
-    setCols = _useState66[1];
-  var _useState67 = useState(null),
-    _useState68 = _slicedToArray(_useState67, 2),
-    selL = _useState68[0],
-    setSelL = _useState68[1];
-  var _useState69 = useState(null),
-    _useState70 = _slicedToArray(_useState69, 2),
-    selR = _useState70[0],
-    setSelR = _useState70[1];
-  var _useState71 = useState({}),
-    _useState72 = _slicedToArray(_useState71, 2),
-    done = _useState72[0],
-    setDone = _useState72[1];
-  var _useState73 = useState(null),
     _useState74 = _slicedToArray(_useState73, 2),
-    bad = _useState74[0],
-    setBad = _useState74[1];
-  var _useState75 = useState("play"),
+    cols = _useState74[0],
+    setCols = _useState74[1];
+  var _useState75 = useState(null),
     _useState76 = _slicedToArray(_useState75, 2),
-    phase = _useState76[0],
-    setPhase = _useState76[1];
+    selL = _useState76[0],
+    setSelL = _useState76[1];
+  var _useState77 = useState(null),
+    _useState78 = _slicedToArray(_useState77, 2),
+    selR = _useState78[0],
+    setSelR = _useState78[1];
+  var _useState79 = useState({}),
+    _useState80 = _slicedToArray(_useState79, 2),
+    done = _useState80[0],
+    setDone = _useState80[1];
+  var _useState81 = useState(null),
+    _useState82 = _slicedToArray(_useState81, 2),
+    bad = _useState82[0],
+    setBad = _useState82[1];
+  var _useState83 = useState("play"),
+    _useState84 = _slicedToArray(_useState83, 2),
+    phase = _useState84[0],
+    setPhase = _useState84[1];
   var st = useRef({
     points: 0,
     misses: 0,
@@ -1986,20 +2201,20 @@ function MatchPlay(_ref14) {
 function useChoiceQs(pairs, limit) {
   var _React$useContext3 = React.useContext(GameRetryCtx),
     only = _React$useContext3.only;
-  var _useState77 = useState(function () {
+  var _useState85 = useState(function () {
       return gamePick(pairs, limit || pairs.length, only).map(function (q) {
         return _objectSpread(_objectSpread({}, q), {}, {
           options: shuffleArr([q.kor].concat(_toConsumableArray(gameDistractors(pairs, q, 3))))
         });
       });
     }),
-    _useState78 = _slicedToArray(_useState77, 1),
-    qs = _useState78[0];
+    _useState86 = _slicedToArray(_useState85, 1),
+    qs = _useState86[0];
   return qs;
 }
-function WordBanner(_ref15) {
-  var q = _ref15.q,
-    voice = _ref15.voice;
+function WordBanner(_ref19) {
+  var q = _ref19.q,
+    voice = _ref19.voice;
   return /*#__PURE__*/React.createElement("div", {
     className: "card",
     style: {
@@ -2032,43 +2247,43 @@ var EMPTY6 = [null, null, null, null, null, null];
 
 // ================= 🔨 두더지 잡기 (뜻 고르기) =================
 // 구멍 6개에서 두더지가 뜻 팻말을 들고 올라온다. 맞는 뜻의 두더지를 잡는다. 세 번 올라오는 동안 못 잡으면 놓침.
-function MolePlay(_ref16) {
-  var pairs = _ref16.pairs,
-    title = _ref16.title,
-    voice = _ref16.voice,
-    onBack = _ref16.onBack,
-    onDone = _ref16.onDone,
-    limit = _ref16.limit,
-    label = _ref16.label,
-    icon = _ref16.icon,
-    bestKey = _ref16.bestKey,
-    onAgain = _ref16.onAgain;
+function MolePlay(_ref20) {
+  var pairs = _ref20.pairs,
+    title = _ref20.title,
+    voice = _ref20.voice,
+    onBack = _ref20.onBack,
+    onDone = _ref20.onDone,
+    limit = _ref20.limit,
+    label = _ref20.label,
+    icon = _ref20.icon,
+    bestKey = _ref20.bestKey,
+    onAgain = _ref20.onAgain;
   var kin = isKin();
   var qs = useChoiceQs(pairs, limit);
-  var _useState79 = useState("count"),
-    _useState80 = _slicedToArray(_useState79, 2),
-    phase = _useState80[0],
-    setPhase = _useState80[1];
-  var _useState81 = useState(0),
-    _useState82 = _slicedToArray(_useState81, 2),
-    i = _useState82[0],
-    setI = _useState82[1];
-  var _useState83 = useState(EMPTY6),
-    _useState84 = _slicedToArray(_useState83, 2),
-    holes = _useState84[0],
-    setHoles = _useState84[1];
-  var _useState85 = useState(0),
-    _useState86 = _slicedToArray(_useState85, 2),
-    wave = _useState86[0],
-    setWave = _useState86[1];
-  var _useState87 = useState("go"),
+  var _useState87 = useState("count"),
     _useState88 = _slicedToArray(_useState87, 2),
-    status = _useState88[0],
-    setStatus = _useState88[1];
-  var _useState89 = useState(null),
+    phase = _useState88[0],
+    setPhase = _useState88[1];
+  var _useState89 = useState(0),
     _useState90 = _slicedToArray(_useState89, 2),
-    hitHole = _useState90[0],
-    setHitHole = _useState90[1];
+    i = _useState90[0],
+    setI = _useState90[1];
+  var _useState91 = useState(EMPTY6),
+    _useState92 = _slicedToArray(_useState91, 2),
+    holes = _useState92[0],
+    setHoles = _useState92[1];
+  var _useState93 = useState(0),
+    _useState94 = _slicedToArray(_useState93, 2),
+    wave = _useState94[0],
+    setWave = _useState94[1];
+  var _useState95 = useState("go"),
+    _useState96 = _slicedToArray(_useState95, 2),
+    status = _useState96[0],
+    setStatus = _useState96[1];
+  var _useState97 = useState(null),
+    _useState98 = _slicedToArray(_useState97, 2),
+    hitHole = _useState98[0],
+    setHitHole = _useState98[1];
   var st = useRef({
     correct: 0,
     points: 0,
@@ -2291,39 +2506,39 @@ function MolePlay(_ref16) {
 }
 
 // ================= 🎈 풍선 터뜨리기 (뜻 고르기) =================
-function BalloonPlay(_ref17) {
-  var pairs = _ref17.pairs,
-    title = _ref17.title,
-    voice = _ref17.voice,
-    onBack = _ref17.onBack,
-    onDone = _ref17.onDone,
-    limit = _ref17.limit,
-    label = _ref17.label,
-    icon = _ref17.icon,
-    bestKey = _ref17.bestKey,
-    onAgain = _ref17.onAgain;
+function BalloonPlay(_ref21) {
+  var pairs = _ref21.pairs,
+    title = _ref21.title,
+    voice = _ref21.voice,
+    onBack = _ref21.onBack,
+    onDone = _ref21.onDone,
+    limit = _ref21.limit,
+    label = _ref21.label,
+    icon = _ref21.icon,
+    bestKey = _ref21.bestKey,
+    onAgain = _ref21.onAgain;
   var kin = isKin();
   var qs = useChoiceQs(pairs, limit);
-  var _useState91 = useState("count"),
-    _useState92 = _slicedToArray(_useState91, 2),
-    phase = _useState92[0],
-    setPhase = _useState92[1];
-  var _useState93 = useState(0),
-    _useState94 = _slicedToArray(_useState93, 2),
-    i = _useState94[0],
-    setI = _useState94[1];
-  var _useState95 = useState("go"),
-    _useState96 = _slicedToArray(_useState95, 2),
-    status = _useState96[0],
-    setStatus = _useState96[1];
-  var _useState97 = useState(null),
-    _useState98 = _slicedToArray(_useState97, 2),
-    popped = _useState98[0],
-    setPopped = _useState98[1];
-  var _useState99 = useState(0),
+  var _useState99 = useState("count"),
     _useState100 = _slicedToArray(_useState99, 2),
-    lift = _useState100[0],
-    setLift = _useState100[1]; // 몇 번째 떠오름(두 번 다 날아가면 놓침)
+    phase = _useState100[0],
+    setPhase = _useState100[1];
+  var _useState101 = useState(0),
+    _useState102 = _slicedToArray(_useState101, 2),
+    i = _useState102[0],
+    setI = _useState102[1];
+  var _useState103 = useState("go"),
+    _useState104 = _slicedToArray(_useState103, 2),
+    status = _useState104[0],
+    setStatus = _useState104[1];
+  var _useState105 = useState(null),
+    _useState106 = _slicedToArray(_useState105, 2),
+    popped = _useState106[0],
+    setPopped = _useState106[1];
+  var _useState107 = useState(0),
+    _useState108 = _slicedToArray(_useState107, 2),
+    lift = _useState108[0],
+    setLift = _useState108[1]; // 몇 번째 떠오름(두 번 다 날아가면 놓침)
   var st = useRef({
     correct: 0,
     points: 0,
@@ -2445,10 +2660,10 @@ function BalloonPlay(_ref17) {
       height: H,
       background: "linear-gradient(180deg,#7EC8F2 0%,#BFE6FA 70%,#E9F7FF 100%)"
     }
-  }, [[10, 12], [62, 8], [35, 30]].map(function (_ref18, k) {
-    var _ref19 = _slicedToArray(_ref18, 2),
-      x = _ref19[0],
-      y = _ref19[1];
+  }, [[10, 12], [62, 8], [35, 30]].map(function (_ref22, k) {
+    var _ref23 = _slicedToArray(_ref22, 2),
+      x = _ref23[0],
+      y = _ref23[1];
     return /*#__PURE__*/React.createElement("span", {
       key: k,
       style: {
@@ -2551,18 +2766,18 @@ function BalloonPlay(_ref17) {
 function useSpellQs(pairs) {
   var _React$useContext4 = React.useContext(GameRetryCtx),
     only = _React$useContext4.only;
-  var _useState101 = useState(function () {
+  var _useState109 = useState(function () {
       return gamePick(pairs.filter(function (p) {
         return IS_LETTER.test(p.word);
       }), studyCount(pairs.length), only);
     }),
-    _useState102 = _slicedToArray(_useState101, 1),
-    qs = _useState102[0];
+    _useState110 = _slicedToArray(_useState109, 1),
+    qs = _useState110[0];
   return qs;
 }
-function MeaningCard(_ref20) {
-  var q = _ref20.q,
-    children = _ref20.children;
+function MeaningCard(_ref24) {
+  var q = _ref24.q,
+    children = _ref24.children;
   return /*#__PURE__*/React.createElement("div", {
     className: "card",
     style: {
@@ -2582,46 +2797,46 @@ function MeaningCard(_ref20) {
 
 // ================= 🧩 글자 블록 (스펠링) =================
 // 섞인 글자 블록을 칸에 채운다. 다 채우면 채점, 틀린 칸만 블록으로 돌아간다. 세 번 틀리면 정답 보여 주기.
-function BlocksPlay(_ref21) {
-  var pairs = _ref21.pairs,
-    title = _ref21.title,
-    voice = _ref21.voice,
-    onBack = _ref21.onBack,
-    onDone = _ref21.onDone,
-    label = _ref21.label,
-    icon = _ref21.icon,
-    bestKey = _ref21.bestKey,
-    onAgain = _ref21.onAgain;
+function BlocksPlay(_ref25) {
+  var pairs = _ref25.pairs,
+    title = _ref25.title,
+    voice = _ref25.voice,
+    onBack = _ref25.onBack,
+    onDone = _ref25.onDone,
+    label = _ref25.label,
+    icon = _ref25.icon,
+    bestKey = _ref25.bestKey,
+    onAgain = _ref25.onAgain;
   var kin = isKin();
   var qs = useSpellQs(pairs);
-  var _useState103 = useState(0),
-    _useState104 = _slicedToArray(_useState103, 2),
-    i = _useState104[0],
-    setI = _useState104[1];
-  var _useState105 = useState([]),
-    _useState106 = _slicedToArray(_useState105, 2),
-    tiles = _useState106[0],
-    setTiles = _useState106[1]; // [{id, ch, used}]
-  var _useState107 = useState([]),
-    _useState108 = _slicedToArray(_useState107, 2),
-    slots = _useState108[0],
-    setSlots = _useState108[1]; // 자리마다 tile id / null / 'fixed'(글자 아닌 자리)
-  var _useState109 = useState(0),
-    _useState110 = _slicedToArray(_useState109, 2),
-    tries = _useState110[0],
-    setTries = _useState110[1];
-  var _useState111 = useState("go"),
+  var _useState111 = useState(0),
     _useState112 = _slicedToArray(_useState111, 2),
-    state = _useState112[0],
-    setState = _useState112[1]; // go | ok | fail
-  var _useState113 = useState(0),
+    i = _useState112[0],
+    setI = _useState112[1];
+  var _useState113 = useState([]),
     _useState114 = _slicedToArray(_useState113, 2),
-    shake = _useState114[0],
-    setShake = _useState114[1];
-  var _useState115 = useState("play"),
+    tiles = _useState114[0],
+    setTiles = _useState114[1]; // [{id, ch, used}]
+  var _useState115 = useState([]),
     _useState116 = _slicedToArray(_useState115, 2),
-    phase = _useState116[0],
-    setPhase = _useState116[1];
+    slots = _useState116[0],
+    setSlots = _useState116[1]; // 자리마다 tile id / null / 'fixed'(글자 아닌 자리)
+  var _useState117 = useState(0),
+    _useState118 = _slicedToArray(_useState117, 2),
+    tries = _useState118[0],
+    setTries = _useState118[1];
+  var _useState119 = useState("go"),
+    _useState120 = _slicedToArray(_useState119, 2),
+    state = _useState120[0],
+    setState = _useState120[1]; // go | ok | fail
+  var _useState121 = useState(0),
+    _useState122 = _slicedToArray(_useState121, 2),
+    shake = _useState122[0],
+    setShake = _useState122[1];
+  var _useState123 = useState("play"),
+    _useState124 = _slicedToArray(_useState123, 2),
+    phase = _useState124[0],
+    setPhase = _useState124[1];
   var st = useRef({
     correct: 0,
     points: 0,
@@ -2887,39 +3102,39 @@ function BlocksPlay(_ref21) {
 
 // ================= 🌳 나무 지키기 (스펠링) =================
 // 뜻을 보고 들어갈 글자를 하나씩 고른다. 없는 글자를 고르면 사과가 하나 떨어진다. 사과가 다 떨어지기 전에 완성!
-function TreePlay(_ref22) {
-  var pairs = _ref22.pairs,
-    title = _ref22.title,
-    voice = _ref22.voice,
-    onBack = _ref22.onBack,
-    onDone = _ref22.onDone,
-    label = _ref22.label,
-    icon = _ref22.icon,
-    bestKey = _ref22.bestKey,
-    onAgain = _ref22.onAgain;
+function TreePlay(_ref26) {
+  var pairs = _ref26.pairs,
+    title = _ref26.title,
+    voice = _ref26.voice,
+    onBack = _ref26.onBack,
+    onDone = _ref26.onDone,
+    label = _ref26.label,
+    icon = _ref26.icon,
+    bestKey = _ref26.bestKey,
+    onAgain = _ref26.onAgain;
   var kin = isKin();
   var qs = useSpellQs(pairs);
   var LIVES = kin ? 9 : 6;
-  var _useState117 = useState(0),
-    _useState118 = _slicedToArray(_useState117, 2),
-    i = _useState118[0],
-    setI = _useState118[1];
-  var _useState119 = useState({}),
-    _useState120 = _slicedToArray(_useState119, 2),
-    guessed = _useState120[0],
-    setGuessed = _useState120[1];
-  var _useState121 = useState(0),
-    _useState122 = _slicedToArray(_useState121, 2),
-    miss = _useState122[0],
-    setMiss = _useState122[1];
-  var _useState123 = useState("go"),
-    _useState124 = _slicedToArray(_useState123, 2),
-    state = _useState124[0],
-    setState = _useState124[1];
-  var _useState125 = useState("play"),
+  var _useState125 = useState(0),
     _useState126 = _slicedToArray(_useState125, 2),
-    phase = _useState126[0],
-    setPhase = _useState126[1];
+    i = _useState126[0],
+    setI = _useState126[1];
+  var _useState127 = useState({}),
+    _useState128 = _slicedToArray(_useState127, 2),
+    guessed = _useState128[0],
+    setGuessed = _useState128[1];
+  var _useState129 = useState(0),
+    _useState130 = _slicedToArray(_useState129, 2),
+    miss = _useState130[0],
+    setMiss = _useState130[1];
+  var _useState131 = useState("go"),
+    _useState132 = _slicedToArray(_useState131, 2),
+    state = _useState132[0],
+    setState = _useState132[1];
+  var _useState133 = useState("play"),
+    _useState134 = _slicedToArray(_useState133, 2),
+    phase = _useState134[0],
+    setPhase = _useState134[1];
   var st = useRef({
     correct: 0,
     points: 0,
@@ -3170,24 +3385,24 @@ function TreePlay(_ref22) {
 
 // ================= ⏱️ 스피드 퀴즈 · 🏁 단어 레이스 (미니 테스트) =================
 // 문제 종류를 섞는다: 영어→뜻, 뜻→영어, 듣고→뜻. 문제마다 제한 시간. 레이스는 컴퓨터 차와 경주한다.
-function QuizRacePlay(_ref23) {
-  var pairs = _ref23.pairs,
-    title = _ref23.title,
-    voice = _ref23.voice,
-    onBack = _ref23.onBack,
-    onDone = _ref23.onDone,
-    limit = _ref23.limit,
-    label = _ref23.label,
-    icon = _ref23.icon,
-    bestKey = _ref23.bestKey,
-    onAgain = _ref23.onAgain,
-    skin = _ref23.skin;
+function QuizRacePlay(_ref27) {
+  var pairs = _ref27.pairs,
+    title = _ref27.title,
+    voice = _ref27.voice,
+    onBack = _ref27.onBack,
+    onDone = _ref27.onDone,
+    limit = _ref27.limit,
+    label = _ref27.label,
+    icon = _ref27.icon,
+    bestKey = _ref27.bestKey,
+    onAgain = _ref27.onAgain,
+    skin = _ref27.skin;
   var kin = isKin();
   var race = skin === "race" && !kin;
   var T = kin ? 25 : 10; // 한 문제 제한 시간(초)
   var _React$useContext5 = React.useContext(GameRetryCtx),
     only = _React$useContext5.only;
-  var _useState127 = useState(function () {
+  var _useState135 = useState(function () {
       return gamePick(pairs, limit || pairs.length, only).map(function (q) {
         var type = ["meaning", "english", "listen"][Math.floor(Math.random() * 3)];
         if (type === "english") {
@@ -3223,24 +3438,24 @@ function QuizRacePlay(_ref23) {
         });
       });
     }),
-    _useState128 = _slicedToArray(_useState127, 1),
-    qs = _useState128[0];
-  var _useState129 = useState("count"),
-    _useState130 = _slicedToArray(_useState129, 2),
-    phase = _useState130[0],
-    setPhase = _useState130[1];
-  var _useState131 = useState(0),
-    _useState132 = _slicedToArray(_useState131, 2),
-    i = _useState132[0],
-    setI = _useState132[1];
-  var _useState133 = useState(null),
-    _useState134 = _slicedToArray(_useState133, 2),
-    picked = _useState134[0],
-    setPicked = _useState134[1];
-  var _useState135 = useState("go"),
-    _useState136 = _slicedToArray(_useState135, 2),
-    status = _useState136[0],
-    setStatus = _useState136[1];
+    _useState136 = _slicedToArray(_useState135, 1),
+    qs = _useState136[0];
+  var _useState137 = useState("count"),
+    _useState138 = _slicedToArray(_useState137, 2),
+    phase = _useState138[0],
+    setPhase = _useState138[1];
+  var _useState139 = useState(0),
+    _useState140 = _slicedToArray(_useState139, 2),
+    i = _useState140[0],
+    setI = _useState140[1];
+  var _useState141 = useState(null),
+    _useState142 = _slicedToArray(_useState141, 2),
+    picked = _useState142[0],
+    setPicked = _useState142[1];
+  var _useState143 = useState("go"),
+    _useState144 = _slicedToArray(_useState143, 2),
+    status = _useState144[0],
+    setStatus = _useState144[1];
   var st = useRef({
     correct: 0,
     points: 0,
@@ -3634,35 +3849,41 @@ function todayGameIndex(stage, uid, aid) {
 function todayGame(stage, uid, aid) {
   return gamePool(stage)[todayGameIndex(stage, uid, aid)];
 }
-function GameStage(_ref24) {
-  var stage = _ref24.stage,
-    pairs = _ref24.pairs,
-    title = _ref24.title,
-    voice = _ref24.voice,
-    uid = _ref24.uid,
-    aid = _ref24.aid,
-    limit = _ref24.limit,
-    onBack = _ref24.onBack,
-    onDone = _ref24.onDone,
-    onClassic = _ref24.onClassic;
+function GameStage(_ref28) {
+  var stage = _ref28.stage,
+    pairs = _ref28.pairs,
+    title = _ref28.title,
+    voice = _ref28.voice,
+    uid = _ref28.uid,
+    aid = _ref28.aid,
+    limit = _ref28.limit,
+    onBack = _ref28.onBack,
+    onDone = _ref28.onDone,
+    onClassic = _ref28.onClassic,
+    gate = _ref28.gate,
+    held = _ref28.held,
+    scored = _ref28.scored,
+    noun = _ref28.noun,
+    onHold = _ref28.onHold;
   var pool = gamePool(stage);
   var start = todayGameIndex(stage, uid, aid);
-  var _useState137 = useState(start),
-    _useState138 = _slicedToArray(_useState137, 2),
-    idx = _useState138[0],
-    setIdx = _useState138[1];
-  var _useState139 = useState(false),
-    _useState140 = _slicedToArray(_useState139, 2),
-    playing = _useState140[0],
-    setPlaying = _useState140[1];
-  var _useState141 = useState(0),
-    _useState142 = _slicedToArray(_useState141, 2),
-    round = _useState142[0],
-    setRound = _useState142[1];
-  var _useState143 = useState(null),
-    _useState144 = _slicedToArray(_useState143, 2),
-    only = _useState144[0],
-    setOnly = _useState144[1]; // 오답만 다시 풀 때 그 단어들
+  var _useState145 = useState(start),
+    _useState146 = _slicedToArray(_useState145, 2),
+    idx = _useState146[0],
+    setIdx = _useState146[1];
+  var _useState147 = useState(false),
+    _useState148 = _slicedToArray(_useState147, 2),
+    playing = _useState148[0],
+    setPlaying = _useState148[1];
+  var R = useRedo({
+    pairs: pairs,
+    gate: gate,
+    held: held,
+    scored: scored,
+    noun: noun,
+    onHold: onHold,
+    onDone: onDone
+  }); // 🔁 오답만 이어서 다시 풀기
   useEffect(function () {
     try {
       prefetchWords((pairs || []).filter(function (p) {
@@ -3680,6 +3901,7 @@ function GameStage(_ref24) {
     how: g.how,
     best: gameBest(bestKey),
     today: idx === start,
+    note: R.only ? redoNote(held, noun) : null,
     onStart: function onStart() {
       return setPlaying(true);
     },
@@ -3692,46 +3914,21 @@ function GameStage(_ref24) {
     } : null
   });
   var C = g.Comp;
-  var retry = {
-    only: only,
-    onRetry: function onRetry(wrong) {
-      setOnly(wrong.slice());
-      setRound(function (r) {
-        return r + 1;
-      });
-    }
-  };
   return /*#__PURE__*/React.createElement(GameRetryCtx.Provider, {
-    value: retry
-  }, only && /*#__PURE__*/React.createElement("div", {
-    style: {
-      background: "#FBEFEC",
-      color: "var(--danger)",
-      fontWeight: 800,
-      fontSize: 13,
-      textAlign: "center",
-      padding: "6px 10px",
-      borderRadius: 10,
-      marginBottom: 8
-    }
-  }, "\u274C \uD2C0\uB9B0 \uB2E8\uC5B4 ", only.length, "\uAC1C\uB9CC \uB2E4\uC2DC \uD480\uC5B4\uC694 \xB7 \uC810\uC218\uB294 \uC800\uC7A5\uB418\uC9C0 \uC54A\uC544\uC694"), /*#__PURE__*/React.createElement(C, {
-    key: g.id + round,
+    value: R.ctx
+  }, R.banner, /*#__PURE__*/React.createElement(C, {
+    key: g.id + R.round,
     pairs: pairs,
     title: title,
     voice: voice,
     uid: uid,
-    bestKey: bestKey,
+    bestKey: bestKey + (R.only ? "_redo" : ""),
     label: g.name,
     icon: g.icon,
     skin: g.skin,
     limit: limit,
     onBack: onBack,
-    onDone: only ? function () {} : onDone,
-    onAgain: function onAgain() {
-      setOnly(null);
-      setRound(function (r) {
-        return r + 1;
-      });
-    }
+    onDone: R.done,
+    onAgain: R.again
   }));
 }

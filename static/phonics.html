@@ -1579,13 +1579,26 @@ function makeQ(type, k, pool){
   if(type==='word') q.opts = shuffle([q.w].concat(others(2).map(x=>pick(C.letters[x].words))));
   return q;
 }
-function runQuestions(qs, title, onDone){
+// ★🔁 2026-12-16 원장 "오답풀기까지 완료해야 완료" — redo(오늘의 퀴즈)면 틀린 문제만 이어서 다시 풀고, 다 맞혀야 onDone(저장).
+//   점수(ans)·시간은 처음 푼 것 그대로. 한 문제를 5번 틀리면 넘어간다. 말하기(say)는 마이크가 못 알아들은 것일 수 있어 다시 안 낸다.
+function runQuestions(qs, title, onDone, redo){
   const ans = [], t0 = Date.now();
-  let qi = 0;
+  let qi = 0, bad = [], again = false, sec = 0;
+  const end = ()=>{
+    if(!again) sec = Math.round((Date.now()-t0)/1000);
+    if(!bad.length) return onDone(ans, sec);
+    qs = shuffle(bad).map(q=>Object.assign(q, q.opts ? {opts:shuffle(q.opts)} : {})); bad = []; qi = 0; again = true; title = '🔁 한 번 더';
+    h(`<p class="guide">🔁 ${KIN ? '아까 그 문제, 한 번 더 해 봐요!' : '틀린 '+qs.length+'문제만 다시 풀어요!'}</p>
+       <div class="card"><div style="font-size:64px">💪</div><div class="msg">${KIN ? '조금만 더 하면 끝나요' : '다 맞히면 끝! 점수는 처음 그대로예요'}</div></div>
+       <button class="btn" id="rdgo">시작 →</button>`);
+    $('#rdgo').onclick = ()=>ask();
+  };
   function next(ok){
-    ans.push({type:qs[qi].type, k:qs[qi].k, ok, score:qs[qi].score});
+    const q = qs[qi];
+    if(!again) ans.push({type:q.type, k:q.k, ok, score:q.score});
+    if(redo && !ok && q.type!=='say'){ if(again) q._n = (q._n||0)+1; if((q._n||0) < 5) bad.push(q); }
     beep(ok?'ok':'no');
-    setTimeout(()=>{ qi++; qi<qs.length ? ask() : onDone(ans, Math.round((Date.now()-t0)/1000)) }, ok?700:1400);
+    setTimeout(()=>{ qi++; qi<qs.length ? ask() : end() }, ok?700:1400);
   }
   function choices(opts, render, isRight){
     let picked = false;
@@ -1746,7 +1759,7 @@ function quiz(){
        <button class="btn" id="nx">🌳 내 나무 보기</button>`);
     if(n===ans.length || KIN) play('fb-0');
     $('#nx').onclick = ()=>{ doneLock = true; go('end') };
-  });
+  }, true);
 }
 
 // ── 끝: 열매 나무 ──

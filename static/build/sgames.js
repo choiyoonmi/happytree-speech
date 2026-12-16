@@ -311,9 +311,11 @@ function SubtitlePlay(_ref4) {
     icon = _ref4.icon,
     bestKey = _ref4.bestKey,
     onAgain = _ref4.onAgain;
+  var _React$useContext = React.useContext(GameRetryCtx),
+    only = _React$useContext.only; // 🔁 오답만 다시 풀 때 그 문장들
   var kin = isKin();
   var _useState3 = useState(function () {
-      return shuffleArr(pairs).slice(0, limit || pairs.length).map(function (q) {
+      return gamePick(pairs, limit || pairs.length, only).map(function (q) {
         return _objectSpread(_objectSpread({}, q), {}, {
           options: shuffleArr([q.kor].concat(_toConsumableArray(gameDistractors(pairs, q, 2))))
         });
@@ -500,9 +502,11 @@ function JudgePlay(_ref5) {
     icon = _ref5.icon,
     bestKey = _ref5.bestKey,
     onAgain = _ref5.onAgain;
+  var _React$useContext2 = React.useContext(GameRetryCtx),
+    only = _React$useContext2.only; // 🔁 오답만 다시 풀 때 그 문장들
   var kin = isKin();
   var _useState13 = useState(function () {
-      return shuffleArr(pairs).slice(0, limit || pairs.length).map(function (q, k) {
+      return gamePick(pairs, limit || pairs.length, only).map(function (q, k) {
         var d = gameDistractors(pairs, q, 1)[0];
         var c = null;
         for (var t = 0; t < 4 && !c; t++) c = sgCorrupt(pairs, q);
@@ -753,8 +757,10 @@ function ChunkPlay(_ref8) {
     icon = _ref8.icon,
     bestKey = _ref8.bestKey,
     onAgain = _ref8.onAgain;
+  var _React$useContext3 = React.useContext(GameRetryCtx),
+    only = _React$useContext3.only; // 🔁 오답만 다시 풀 때 그 문장들
   var _useState23 = useState(function () {
-      return shuffleArr(pairs).slice(0, limit || pairs.length).map(function (q) {
+      return gamePick(pairs, limit || pairs.length, only).map(function (q) {
         return _objectSpread(_objectSpread({}, q), {}, {
           chunks: sgChunks(q.text)
         });
@@ -1074,10 +1080,12 @@ function DetectivePlay(_ref9) {
     icon = _ref9.icon,
     bestKey = _ref9.bestKey,
     onAgain = _ref9.onAgain;
+  var _React$useContext4 = React.useContext(GameRetryCtx),
+    only = _React$useContext4.only; // 🔁 오답만 다시 풀 때 그 문장들
   var kin = isKin();
   var _useState41 = useState(function () {
       var out = [];
-      var _iterator3 = _createForOfIteratorHelper(shuffleArr(pairs)),
+      var _iterator3 = _createForOfIteratorHelper(only ? gamePick(pairs, 0, only) : shuffleArr(pairs)),
         _step3;
       try {
         for (_iterator3.s(); !(_step3 = _iterator3.n()).done;) {
@@ -1269,9 +1277,11 @@ function VanishPlay(_ref10) {
     icon = _ref10.icon,
     bestKey = _ref10.bestKey,
     onAgain = _ref10.onAgain;
+  var _React$useContext5 = React.useContext(GameRetryCtx),
+    only = _React$useContext5.only; // 🔁 오답만 다시 풀 때 그 문장들
   var kin = isKin();
   var _useState55 = useState(function () {
-      return shuffleArr(pairs).slice(0, limit || pairs.length).map(function (q) {
+      return gamePick(pairs, limit || pairs.length, only).map(function (q) {
         var toks = sgTokens(q.text);
         var order = shuffleArr(toks.map(function (t, k) {
           return k;

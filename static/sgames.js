@@ -124,8 +124,9 @@ function SgResult({ icon, label, title, st, total, final, onAgain, onBack, headl
 // ================= 🎬 자막 맞추기 =================
 // 영어 문장 소리만 듣고, 그 장면에 맞는 한글 자막을 고른다. 고르고 나면 영어 자막이 뜬다.
 function SubtitlePlay({ pairs, title, voice, onBack, onDone, limit, label, icon, bestKey, onAgain }) {
+  const { only } = React.useContext(GameRetryCtx);   // 🔁 오답만 다시 풀 때 그 문장들
   const kin = isKin();
-  const [qs] = useState(() => shuffleArr(pairs).slice(0, limit || pairs.length).map(q =>
+  const [qs] = useState(() => gamePick(pairs, limit || pairs.length, only).map(q =>
     ({ ...q, options: shuffleArr([q.kor, ...gameDistractors(pairs, q, 2)]) })));
   const [phase, setPhase] = useState("count");
   const [i, setI] = useState(0);
@@ -182,8 +183,9 @@ function SubtitlePlay({ pairs, title, voice, onBack, onDone, limit, label, icon,
 // ================= ⚖️ 번역 판정 =================
 // 영어 문장과 한글 뜻이 짝으로 나온다. 맞는 번역인지 빠르게 판정한다(절반쯤은 다른 문장의 뜻).
 function JudgePlay({ pairs, title, voice, onBack, onDone, limit, label, icon, bestKey, onAgain }) {
+  const { only } = React.useContext(GameRetryCtx);   // 🔁 오답만 다시 풀 때 그 문장들
   const kin = isKin();
-  const [qs] = useState(() => shuffleArr(pairs).slice(0, limit || pairs.length).map((q, k) => {
+  const [qs] = useState(() => gamePick(pairs, limit || pairs.length, only).map((q, k) => {
     const d = gameDistractors(pairs, q, 1)[0];
     let c = null;
     for (let t = 0; t < 4 && !c; t++) c = sgCorrupt(pairs, q);
@@ -267,7 +269,8 @@ function sgChunks(text) {
 const sgChunkKey = (c) => String(c).toLowerCase().replace(/[^a-z0-9' ]/g, "").trim();
 
 function ChunkPlay({ pairs, title, voice, onBack, onDone, limit, label, icon, bestKey, onAgain }) {
-  const [qs] = useState(() => shuffleArr(pairs).slice(0, limit || pairs.length).map(q => ({ ...q, chunks: sgChunks(q.text) })));
+  const { only } = React.useContext(GameRetryCtx);   // 🔁 오답만 다시 풀 때 그 문장들
+  const [qs] = useState(() => gamePick(pairs, limit || pairs.length, only).map(q => ({ ...q, chunks: sgChunks(q.text) })));
   const [foreign] = useState(() => {
     const m = new Map();
     pairs.forEach(p => sgChunks(p.text).forEach((c, n) => {
@@ -383,10 +386,11 @@ function sgCorrupt(pairs, p) {
 }
 
 function DetectivePlay({ pairs, title, voice, onBack, onDone, limit, label, icon, bestKey, onAgain }) {
+  const { only } = React.useContext(GameRetryCtx);   // 🔁 오답만 다시 풀 때 그 문장들
   const kin = isKin();
   const [qs] = useState(() => {
     const out = [];
-    for (const q of shuffleArr(pairs)) {
+    for (const q of (only ? gamePick(pairs, 0, only) : shuffleArr(pairs))) {
       let c = null;
       for (let t = 0; t < 4 && !c; t++) c = sgCorrupt(pairs, q);
       if (c) out.push({ ...q, ...c });
@@ -458,8 +462,9 @@ function DetectivePlay({ pairs, title, voice, onBack, onDone, limit, label, icon
 // 문장을 잠깐 외운다 → 한 낱말이 지워진다 → 채우면 두 낱말이 지워진다 → 세 낱말…
 // 다시 보여 주지 않으니 끝까지 버티려면 문장이 머리에 들어가 있어야 한다.
 function VanishPlay({ pairs, title, voice, onBack, onDone, limit, label, icon, bestKey, onAgain }) {
+  const { only } = React.useContext(GameRetryCtx);   // 🔁 오답만 다시 풀 때 그 문장들
   const kin = isKin();
-  const [qs] = useState(() => shuffleArr(pairs).slice(0, limit || pairs.length).map(q => {
+  const [qs] = useState(() => gamePick(pairs, limit || pairs.length, only).map(q => {
     const toks = sgTokens(q.text);
     const order = shuffleArr(toks.map((t, k) => k).filter(k => sgNorm(toks[k].core)));
     const levels = Math.max(1, Math.min(kin ? 2 : 3, order.length));

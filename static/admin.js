@@ -6143,7 +6143,7 @@ function AdminDashboard({ students, assignments }) {
             {rec.complete && <span style={{ color:"var(--good)", fontSize:11, marginLeft:6 }}>4단계 완료</span>}
           </div>
           <div className="muted" style={{ marginTop:4 }}>
-            최고 <b style={{ color:"var(--navy)" }}>{rec.best}점</b> · {rec.attempts}회
+            {rec.attempts ? <>최고 <b style={{ color:"var(--navy)" }}>{rec.best}점</b> · {rec.attempts}회</> : "틀린 것 다시 푸는 중"}
             {rec.last && rec.last.score!=null ? ` · 최근 ${rec.last.score}점` : ""}
           </div>
           <div className="muted" style={{ marginTop:3, fontSize:11 }}>

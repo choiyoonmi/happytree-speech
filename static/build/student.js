@@ -2,14 +2,14 @@
 "use strict";
 
 function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function (o) { return typeof o; } : function (o) { return o && "function" == typeof Symbol && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o; }, _typeof(o); }
-var _excluded = ["Comp", "pairs", "onDone"];
-function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
+var _excluded = ["Comp", "pairs", "onDone", "gate", "held", "scored", "noun", "onHold"];
 function _objectWithoutProperties(source, excluded) { if (source == null) return {}; var target = _objectWithoutPropertiesLoose(source, excluded); var key, i; if (Object.getOwnPropertySymbols) { var sourceSymbolKeys = Object.getOwnPropertySymbols(source); for (i = 0; i < sourceSymbolKeys.length; i++) { key = sourceSymbolKeys[i]; if (excluded.indexOf(key) >= 0) continue; if (!Object.prototype.propertyIsEnumerable.call(source, key)) continue; target[key] = source[key]; } } return target; }
 function _objectWithoutPropertiesLoose(source, excluded) { if (source == null) return {}; var target = {}; var sourceKeys = Object.keys(source); var key, i; for (i = 0; i < sourceKeys.length; i++) { key = sourceKeys[i]; if (excluded.indexOf(key) >= 0) continue; target[key] = source[key]; } return target; }
 function _toConsumableArray(arr) { return _arrayWithoutHoles(arr) || _iterableToArray(arr) || _unsupportedIterableToArray(arr) || _nonIterableSpread(); }
 function _nonIterableSpread() { throw new TypeError("Invalid attempt to spread non-iterable instance.\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method."); }
 function _iterableToArray(iter) { if (typeof Symbol !== "undefined" && iter[Symbol.iterator] != null || iter["@@iterator"] != null) return Array.from(iter); }
 function _arrayWithoutHoles(arr) { if (Array.isArray(arr)) return _arrayLikeToArray(arr); }
+function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
 function ownKeys(e, r) { var t = Object.keys(e); if (Object.getOwnPropertySymbols) { var o = Object.getOwnPropertySymbols(e); r && (o = o.filter(function (r) { return Object.getOwnPropertyDescriptor(e, r).enumerable; })), t.push.apply(t, o); } return t; }
 function _objectSpread(e) { for (var r = 1; r < arguments.length; r++) { var t = null != arguments[r] ? arguments[r] : {}; r % 2 ? ownKeys(Object(t), !0).forEach(function (r) { _defineProperty(e, r, t[r]); }) : Object.getOwnPropertyDescriptors ? Object.defineProperties(e, Object.getOwnPropertyDescriptors(t)) : ownKeys(Object(t)).forEach(function (r) { Object.defineProperty(e, r, Object.getOwnPropertyDescriptor(t, r)); }); } return e; }
 function _defineProperty(obj, key, value) { key = _toPropertyKey(key); if (key in obj) { Object.defineProperty(obj, key, { value: value, enumerable: true, configurable: true, writable: true }); } else { obj[key] = value; } return obj; }
@@ -2524,7 +2524,7 @@ function SentenceStudy(_ref20) {
     setClassic(false);
   };
   var sgame = function sgame(stage, onDone) {
-    return /*#__PURE__*/React.createElement(GameStage, {
+    return /*#__PURE__*/React.createElement(GameStage, _extends({
       stage: stage,
       pairs: gpairs,
       title: cur.title,
@@ -2537,7 +2537,21 @@ function SentenceStudy(_ref20) {
       onClassic: function onClassic() {
         return setClassic(true);
       }
-    });
+    }, redoOf(stage)));
+  };
+  /* 🔁 아직 안 끝낸 단계는 틀린 문장까지 다 맞혀야 완료(games.js useRedo). held = 서버에 맡겨 둔 남은 문장 */
+  var redoOf = function redoOf(stage) {
+    return {
+      gate: !(rec && rec.byMode || {})[stage],
+      held: (rec && rec.redo || {})[stage],
+      scored: stage === "unscramble",
+      noun: "문장",
+      onHold: function onHold(b) {
+        return persist(_objectSpread({
+          mode: stage
+        }, b));
+      }
+    };
   };
   var persist = /*#__PURE__*/function () {
     var _ref21 = _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee11(body) {
@@ -2561,38 +2575,44 @@ function SentenceStudy(_ref20) {
             return _context14.abrupt("return");
           case 8:
             setRec(r);
+            if (!(r && r.pending)) {
+              _context14.next = 11;
+              break;
+            }
+            return _context14.abrupt("return");
+          case 11:
             setSavedMsg("저장됐어요 ✓");
             setTimeout(function () {
               return setSavedMsg("");
             }, 1600);
-            _context14.next = 17;
+            _context14.next = 19;
             break;
-          case 13:
-            _context14.prev = 13;
+          case 15:
+            _context14.prev = 15;
             _context14.t0 = _context14["catch"](0);
             if (/녹음을 먼저/.test(_context14.t0.message || "")) alert(_context14.t0.message);
             reload();
-          case 17:
+          case 19:
           case "end":
             return _context14.stop();
         }
-      }, _callee11, null, [[0, 13]]);
+      }, _callee11, null, [[0, 15]]);
     }));
     return function persist(_x2) {
       return _ref21.apply(this, arguments);
     };
   }();
-  var saveMeaning = function saveMeaning() {
-    return persist({
+  var saveMeaning = function saveMeaning(c, t, x) {
+    return persist(_objectSpread({
       mode: "smeaning"
-    });
+    }, x || {}));
   };
-  var saveScramble = function saveScramble(c, t) {
-    return persist({
+  var saveScramble = function saveScramble(c, t, x) {
+    return persist(_objectSpread({
       mode: "unscramble",
       correct: c,
       total: t
-    });
+    }, x || {}));
   };
   if (mode === "meaning") return !classic && korKinds >= 3 ? sgame("smeaning", saveMeaning) : /*#__PURE__*/React.createElement(SentenceFlash, {
     pairs: pairs,
@@ -2601,13 +2621,17 @@ function SentenceStudy(_ref20) {
     onBack: back,
     onDone: saveMeaning
   });
-  if (mode === "scramble") return !classic && gpairs.length >= 2 ? sgame("unscramble", saveScramble) : /*#__PURE__*/React.createElement(Unscramble, {
-    pairs: pairs,
+  if (mode === "scramble") return !classic && gpairs.length >= 2 ? sgame("unscramble", saveScramble) : /*#__PURE__*/React.createElement(RedoUnscramble, _extends({
+    pairs: pairs.map(function (p) {
+      return _objectSpread(_objectSpread({}, p), {}, {
+        word: p.text
+      });
+    }),
     title: cur.title,
     voice: voice,
     onBack: back,
     onDone: saveScramble
-  });
+  }, redoOf("unscramble")));
   var bm = rec && rec.byMode || {};
   // 단계 이름 옆에 '오늘의 게임'(날마다 바뀜). 게임을 못 하는 숙제면 예전 설명 그대로.
   var tg = function tg(st) {
@@ -2644,7 +2668,14 @@ function SentenceStudy(_ref20) {
         fontWeight: 700,
         fontSize: 15
       }
-    }, bm[mk] ? "✅ " : "", label), /*#__PURE__*/React.createElement("div", {
+    }, bm[mk] ? "✅ " : "", label), !bm[mk] && rec && rec.redo && rec.redo[mk] && /*#__PURE__*/React.createElement("div", {
+      style: {
+        marginTop: 3,
+        fontSize: 12.5,
+        fontWeight: 800,
+        color: "#B4531A"
+      }
+    }, redoNote(rec.redo[mk], "문장")), /*#__PURE__*/React.createElement("div", {
       className: "muted",
       style: {
         marginTop: 2
@@ -2786,45 +2817,88 @@ function SentenceFlash(_ref24) {
     disabled: i === order.length - 1
   }, "\uB2E4\uC74C")));
 }
-function Unscramble(_ref25) {
+
+/* 🔁 차분하게 풀기의 문장 배열도 틀린 문장만 이어서 다시(games.js useRedo). 틀린 것이 없으면 예전처럼 바로 목록으로 */
+function RedoUnscramble(_ref25) {
   var pairs = _ref25.pairs,
     title = _ref25.title,
     voice = _ref25.voice,
     onBack = _ref25.onBack,
-    onDone = _ref25.onDone;
+    onDone = _ref25.onDone,
+    gate = _ref25.gate,
+    held = _ref25.held,
+    scored = _ref25.scored,
+    noun = _ref25.noun,
+    onHold = _ref25.onHold;
+  var R = useRedo({
+    pairs: pairs,
+    gate: gate,
+    held: held,
+    scored: scored,
+    noun: noun,
+    onHold: onHold,
+    onDone: onDone
+  });
+  return /*#__PURE__*/React.createElement(GameRetryCtx.Provider, {
+    value: R.ctx
+  }, R.banner, /*#__PURE__*/React.createElement(Unscramble, {
+    key: R.round,
+    pairs: pairs,
+    only: R.only,
+    title: title,
+    voice: voice,
+    onBack: onBack,
+    onDone: R.done
+  }));
+}
+function Unscramble(_ref26) {
+  var pairs = _ref26.pairs,
+    title = _ref26.title,
+    voice = _ref26.voice,
+    onBack = _ref26.onBack,
+    onDone = _ref26.onDone,
+    only = _ref26.only;
   var _useState65 = useState(function () {
       var ok = pairs.filter(function (p) {
         return (p.text || "").trim().split(/\s+/).length >= 2;
       });
-      return shuffleArr(ok).slice(0, studyCount(ok.length));
+      return only ? gamePick(ok, 0, only) : shuffleArr(ok).slice(0, studyCount(ok.length));
     }),
     _useState66 = _slicedToArray(_useState65, 1),
     order = _useState66[0];
-  var _useState67 = useState(0),
+  var _useState67 = useState([]),
     _useState68 = _slicedToArray(_useState67, 2),
-    i = _useState68[0],
-    setI = _useState68[1];
-  var _useState69 = useState([]),
+    wrong = _useState68[0],
+    setWrong = _useState68[1];
+  var _useState69 = useState(false),
     _useState70 = _slicedToArray(_useState69, 2),
-    tokens = _useState70[0],
-    setTokens = _useState70[1];
-  var _useState71 = useState([]),
+    over = _useState70[0],
+    setOver = _useState70[1];
+  var _useState71 = useState(0),
     _useState72 = _slicedToArray(_useState71, 2),
-    bank = _useState72[0],
-    setBank = _useState72[1];
+    i = _useState72[0],
+    setI = _useState72[1];
   var _useState73 = useState([]),
     _useState74 = _slicedToArray(_useState73, 2),
-    picked = _useState74[0],
-    setPicked = _useState74[1];
-  var _useState75 = useState(null),
+    tokens = _useState74[0],
+    setTokens = _useState74[1];
+  var _useState75 = useState([]),
     _useState76 = _slicedToArray(_useState75, 2),
-    checked = _useState76[0],
-    setChecked = _useState76[1];
-  var scoreRef = useRef(0);
-  var _useState77 = useState(0),
+    bank = _useState76[0],
+    setBank = _useState76[1];
+  var _useState77 = useState([]),
     _useState78 = _slicedToArray(_useState77, 2),
-    scoreView = _useState78[0],
-    setScoreView = _useState78[1];
+    picked = _useState78[0],
+    setPicked = _useState78[1];
+  var _useState79 = useState(null),
+    _useState80 = _slicedToArray(_useState79, 2),
+    checked = _useState80[0],
+    setChecked = _useState80[1];
+  var scoreRef = useRef(0);
+  var _useState81 = useState(0),
+    _useState82 = _slicedToArray(_useState81, 2),
+    scoreView = _useState82[0],
+    setScoreView = _useState82[1];
   var p = order[i];
   useEffect(function () {
     var w = p ? p.text.trim().split(/\s+/) : [];
@@ -2875,15 +2949,25 @@ function Unscramble(_ref25) {
     if (ok) {
       scoreRef.current += 1;
       setScoreView(scoreRef.current);
-    }
+    } else setWrong(function (w) {
+      return [].concat(_toConsumableArray(w), [p]);
+    });
     playModel(p.audio, p.text, voice, 0.85);
   };
   var next = function next() {
     if (i >= order.length - 1) {
       onDone && onDone(scoreRef.current, order.length);
-      onBack();
+      setOver(true);
     } else setI(i + 1);
   };
+  if (over) return /*#__PURE__*/React.createElement(QuizResult, {
+    title: title,
+    label: "\uBB38\uC7A5 \uBC30\uC5F4",
+    score: scoreRef.current,
+    total: order.length,
+    wrong: wrong,
+    onBack: onBack
+  });
   return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
     onClick: onBack,
     style: {
@@ -3024,32 +3108,32 @@ function Unscramble(_ref25) {
 
 // ---------- 단어익힘 ----------
 
-function VocabSetStudy(_ref26) {
-  var assignment = _ref26.assignment,
-    student = _ref26.student,
-    voice = _ref26.voice,
-    onClose = _ref26.onClose;
+function VocabSetStudy(_ref27) {
+  var assignment = _ref27.assignment,
+    student = _ref27.student,
+    voice = _ref27.voice,
+    onClose = _ref27.onClose;
   var cur = assignment;
-  var _useState79 = useState(null),
-    _useState80 = _slicedToArray(_useState79, 2),
-    mode = _useState80[0],
-    setMode = _useState80[1];
-  var _useState81 = useState(null),
-    _useState82 = _slicedToArray(_useState81, 2),
-    rec = _useState82[0],
-    setRec = _useState82[1];
-  var _useState83 = useState(""),
+  var _useState83 = useState(null),
     _useState84 = _slicedToArray(_useState83, 2),
-    savedMsg = _useState84[0],
-    setSavedMsg = _useState84[1];
-  var _useState85 = useState(false),
+    mode = _useState84[0],
+    setMode = _useState84[1];
+  var _useState85 = useState(null),
     _useState86 = _slicedToArray(_useState85, 2),
-    doneMsg = _useState86[0],
-    setDoneMsg = _useState86[1]; // 4단계 완료 축하 메시지
-  var _useState87 = useState(false),
+    rec = _useState86[0],
+    setRec = _useState86[1];
+  var _useState87 = useState(""),
     _useState88 = _slicedToArray(_useState87, 2),
-    classic = _useState88[0],
-    setClassic = _useState88[1]; // 게임 말고 예전 방식(차분하게 풀기)
+    savedMsg = _useState88[0],
+    setSavedMsg = _useState88[1];
+  var _useState89 = useState(false),
+    _useState90 = _slicedToArray(_useState89, 2),
+    doneMsg = _useState90[0],
+    setDoneMsg = _useState90[1]; // 4단계 완료 축하 메시지
+  var _useState91 = useState(false),
+    _useState92 = _slicedToArray(_useState91, 2),
+    classic = _useState92[0],
+    setClassic = _useState92[1]; // 게임 말고 예전 방식(차분하게 풀기)
 
   var reloadProgress = function reloadProgress() {
     return apiGet("/vocab/".concat(student.id)).then(function (d) {
@@ -3099,7 +3183,7 @@ function VocabSetStudy(_ref26) {
   };
   // 결과 저장 후, 이번 저장으로 4단계가 처음 완성되면 완료 메시지
   var persist = /*#__PURE__*/function () {
-    var _ref27 = _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee12(body) {
+    var _ref28 = _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee12(body) {
       var wasComplete, r;
       return _regeneratorRuntime().wrap(function _callee12$(_context15) {
         while (1) switch (_context15.prev = _context15.next) {
@@ -3121,34 +3205,54 @@ function VocabSetStudy(_ref26) {
             return _context15.abrupt("return");
           case 9:
             setRec(r);
+            if (!(r && r.pending)) {
+              _context15.next = 12;
+              break;
+            }
+            return _context15.abrupt("return");
+          case 12:
+            // 🔁 틀린 것이 남음 — 아직 완료가 아니다
             setSavedMsg("저장됐어요 ✓");
             setTimeout(function () {
               return setSavedMsg("");
             }, 1800);
             if (r.complete && !wasComplete) setDoneMsg(true);
-            _context15.next = 19;
+            _context15.next = 21;
             break;
-          case 15:
-            _context15.prev = 15;
+          case 17:
+            _context15.prev = 17;
             _context15.t0 = _context15["catch"](1);
             if (/녹음을 먼저/.test(_context15.t0.message || "")) alert(_context15.t0.message);
             reloadProgress();
-          case 19:
+          case 21:
           case "end":
             return _context15.stop();
         }
-      }, _callee12, null, [[1, 15]]);
+      }, _callee12, null, [[1, 17]]);
     }));
     return function persist(_x3) {
-      return _ref27.apply(this, arguments);
+      return _ref28.apply(this, arguments);
     };
   }();
-  var saveResult = function saveResult(correct, total) {
-    return persist({
+  var saveResult = function saveResult(correct, total, x) {
+    return persist(_objectSpread({
       mode: mode,
       correct: correct,
       total: total
-    });
+    }, x || {}));
+  };
+  /* 🔁 아직 안 끝낸 단계는 틀린 단어까지 다 맞혀야 완료(games.js useRedo). held = 서버에 맡겨 둔 남은 단어 */
+  var redoOf = function redoOf(stage) {
+    return {
+      gate: !(rec && rec.byMode || {})[stage],
+      held: (rec && rec.redo || {})[stage],
+      scored: stage !== "flash",
+      onHold: function onHold(b) {
+        return persist(_objectSpread({
+          mode: stage
+        }, b));
+      }
+    };
   };
   var saveFlash = function saveFlash() {
     return persist({
@@ -3202,7 +3306,7 @@ function VocabSetStudy(_ref26) {
      서버에 남는 값(맞은 수/문제 수)·단계 키(flash·choice·spell·test)는 그대로라 완료 규칙·관리자 화면은 안 바뀐다.
      게임이 버거운 아이는 시작 화면의 '차분하게 풀기'로 예전 화면을 쓴다. 뜻이 모자라면 예전 화면/안내로. */
   var game = function game(stage, limit, onDone) {
-    return /*#__PURE__*/React.createElement(GameStage, {
+    return /*#__PURE__*/React.createElement(GameStage, _extends({
       stage: stage,
       pairs: quizPairs,
       title: cur.title,
@@ -3215,7 +3319,7 @@ function VocabSetStudy(_ref26) {
       onClassic: function onClassic() {
         return setClassic(true);
       }
-    });
+    }, redoOf(stage)));
   };
   if (mode === "flash") return !classic && quizPairs.length >= 2 ? game("flash", null, function () {
     return saveFlash();
@@ -3227,7 +3331,7 @@ function VocabSetStudy(_ref26) {
     onBack: backToModes,
     onDone: saveFlash
   });
-  if (mode === "choice") return quizPairs.length >= 4 ? classic ? /*#__PURE__*/React.createElement(RetryQuiz, {
+  if (mode === "choice") return quizPairs.length >= 4 ? classic ? /*#__PURE__*/React.createElement(RetryQuiz, _extends({}, redoOf(mode), {
     Comp: ChoiceQuiz,
     pairs: quizPairs,
     title: cur.title,
@@ -3235,16 +3339,16 @@ function VocabSetStudy(_ref26) {
     onBack: backToModes,
     onDone: saveResult,
     limit: studyCount(quizPairs.length)
-  }) : game("choice", studyCount(quizPairs.length), saveResult) : needMeaning("뜻 고르기");
-  if (mode === "spell") return quizPairs.length >= 1 ? classic ? /*#__PURE__*/React.createElement(RetryQuiz, {
+  })) : game("choice", studyCount(quizPairs.length), saveResult) : needMeaning("뜻 고르기");
+  if (mode === "spell") return quizPairs.length >= 1 ? classic ? /*#__PURE__*/React.createElement(RetryQuiz, _extends({}, redoOf(mode), {
     Comp: SpellQuiz,
     pairs: quizPairs,
     title: cur.title,
     label: "\uC2A4\uD3A0\uB9C1",
     onBack: backToModes,
     onDone: saveResult
-  }) : game("spell", null, saveResult) : needMeaning("스펠링");
-  if (mode === "test") return quizPairs.length >= 4 ? classic ? /*#__PURE__*/React.createElement(RetryQuiz, {
+  })) : game("spell", null, saveResult) : needMeaning("스펠링");
+  if (mode === "test") return quizPairs.length >= 4 ? classic ? /*#__PURE__*/React.createElement(RetryQuiz, _extends({}, redoOf(mode), {
     Comp: ChoiceQuiz,
     pairs: quizPairs,
     title: cur.title,
@@ -3252,7 +3356,7 @@ function VocabSetStudy(_ref26) {
     onBack: backToModes,
     onDone: saveResult,
     limit: Math.min(20, studyCount(quizPairs.length))
-  }) : game("test", Math.min(20, studyCount(quizPairs.length)), saveResult) : needMeaning("미니 테스트");
+  })) : game("test", Math.min(20, studyCount(quizPairs.length)), saveResult) : needMeaning("미니 테스트");
   var bm = rec && rec.byMode || {};
   var doneCount = ["flash", "choice", "spell", "test"].filter(function (k) {
     return bm[k];
@@ -3267,7 +3371,7 @@ function VocabSetStudy(_ref26) {
     style: {
       marginBottom: 6
     }
-  }, pairs.length, "\uB2E8\uC5B4", rec ? " \xB7 \uCD5C\uACE0 ".concat(rec.best, "\uC810 \xB7 ").concat(rec.attempts, "\uD68C") : ""), dropped > 0 && /*#__PURE__*/React.createElement("div", {
+  }, pairs.length, "\uB2E8\uC5B4", rec && rec.attempts ? " \xB7 \uCD5C\uACE0 ".concat(rec.best, "\uC810 \xB7 ").concat(rec.attempts, "\uD68C") : ""), dropped > 0 && /*#__PURE__*/React.createElement("div", {
     className: "muted",
     style: {
       marginBottom: 8,
@@ -3281,11 +3385,11 @@ function VocabSetStudy(_ref26) {
       fontWeight: 700,
       color: doneCount === 4 ? "var(--good)" : "var(--navy-soft)"
     }
-  }, "\uC9C4\uD589 ", doneCount, "/4 \uB2E8\uACC4 ", doneCount === 4 ? "· 완료 ✅" : ""), modes.map(function (_ref28) {
-    var _ref29 = _slicedToArray(_ref28, 3),
-      id = _ref29[0],
-      label = _ref29[1],
-      desc = _ref29[2];
+  }, "\uC9C4\uD589 ", doneCount, "/4 \uB2E8\uACC4 ", doneCount === 4 ? "· 완료 ✅" : ""), modes.map(function (_ref29) {
+    var _ref30 = _slicedToArray(_ref29, 3),
+      id = _ref30[0],
+      label = _ref30[1],
+      desc = _ref30[2];
     return /*#__PURE__*/React.createElement("button", {
       key: id,
       className: "card",
@@ -3306,7 +3410,14 @@ function VocabSetStudy(_ref26) {
         fontWeight: 700,
         fontSize: 15
       }
-    }, bm[id] ? "✅ " : "", label), /*#__PURE__*/React.createElement("div", {
+    }, bm[id] ? "✅ " : "", label), !bm[id] && rec && rec.redo && rec.redo[id] && /*#__PURE__*/React.createElement("div", {
+      style: {
+        marginTop: 3,
+        fontSize: 12.5,
+        fontWeight: 800,
+        color: "#B4531A"
+      }
+    }, redoNote(rec.redo[id])), /*#__PURE__*/React.createElement("div", {
       className: "muted",
       style: {
         marginTop: 2
@@ -3397,30 +3508,30 @@ function VocabSetStudy(_ref26) {
     }
   }, "\uD83C\uDFE0 \uD559\uC0DD \uBA54\uC778\uC73C\uB85C \u2014 \uB2E4\uB978 \uD559\uC2B5 \uD558\uB7EC \uAC00\uAE30"))));
 }
-function Flashcards(_ref30) {
-  var pairs = _ref30.pairs,
-    title = _ref30.title,
-    voice = _ref30.voice,
-    onBack = _ref30.onBack,
-    onDone = _ref30.onDone,
-    label = _ref30.label;
-  var _useState89 = useState(function () {
+function Flashcards(_ref31) {
+  var pairs = _ref31.pairs,
+    title = _ref31.title,
+    voice = _ref31.voice,
+    onBack = _ref31.onBack,
+    onDone = _ref31.onDone,
+    label = _ref31.label;
+  var _useState93 = useState(function () {
       return shuffleArr(pairs).slice(0, studyCount(pairs.length));
     }),
-    _useState90 = _slicedToArray(_useState89, 1),
-    order = _useState90[0];
-  var _useState91 = useState(0),
-    _useState92 = _slicedToArray(_useState91, 2),
-    i = _useState92[0],
-    setI = _useState92[1];
-  var _useState93 = useState(false),
-    _useState94 = _slicedToArray(_useState93, 2),
-    flip = _useState94[0],
-    setFlip = _useState94[1];
-  var _useState95 = useState(false),
+    _useState94 = _slicedToArray(_useState93, 1),
+    order = _useState94[0];
+  var _useState95 = useState(0),
     _useState96 = _slicedToArray(_useState95, 2),
-    done = _useState96[0],
-    setDone = _useState96[1];
+    i = _useState96[0],
+    setI = _useState96[1];
+  var _useState97 = useState(false),
+    _useState98 = _slicedToArray(_useState97, 2),
+    flip = _useState98[0],
+    setFlip = _useState98[1];
+  var _useState99 = useState(false),
+    _useState100 = _slicedToArray(_useState99, 2),
+    done = _useState100[0],
+    setDone = _useState100[1];
   var doneRef = useRef(false);
   var p = order[i];
   useEffect(function () {
@@ -3557,53 +3668,42 @@ function Flashcards(_ref30) {
 }
 
 /* 차분하게 풀기에도 오답만 다시 풀기(2026-12-09) — only 가 있으면 그 단어만 문제로, 보기는 전체에서. 다시 푼 판은 저장 안 함. */
-function RetryQuiz(_ref31) {
-  var Comp = _ref31.Comp,
-    pairs = _ref31.pairs,
-    onDone = _ref31.onDone,
-    rest = _objectWithoutProperties(_ref31, _excluded);
-  var _useState97 = useState(null),
-    _useState98 = _slicedToArray(_useState97, 2),
-    only = _useState98[0],
-    setOnly = _useState98[1];
-  var _useState99 = useState(0),
-    _useState100 = _slicedToArray(_useState99, 2),
-    n = _useState100[0],
-    setN = _useState100[1];
-  return /*#__PURE__*/React.createElement(React.Fragment, null, only && /*#__PURE__*/React.createElement("div", {
-    style: {
-      background: "#FBEFEC",
-      color: "var(--danger)",
-      fontWeight: 800,
-      fontSize: 13,
-      textAlign: "center",
-      padding: "6px 10px",
-      borderRadius: 10,
-      marginBottom: 8
-    }
-  }, "\u274C \uD2C0\uB9B0 \uB2E8\uC5B4 ", only.length, "\uAC1C\uB9CC \uB2E4\uC2DC \uD480\uC5B4\uC694 \xB7 \uC810\uC218\uB294 \uC800\uC7A5\uB418\uC9C0 \uC54A\uC544\uC694"), /*#__PURE__*/React.createElement(Comp, _extends({
-    key: n,
-    pairs: pairs,
-    only: only,
-    onDone: only ? function () {} : onDone
-  }, rest, {
-    onRetryWrong: function onRetryWrong(w) {
-      setOnly(w.slice());
-      setN(function (x) {
-        return x + 1;
-      });
-    }
-  })));
-}
-function ChoiceQuiz(_ref32) {
-  var pairs = _ref32.pairs,
-    title = _ref32.title,
-    onBack = _ref32.onBack,
+function RetryQuiz(_ref32) {
+  var Comp = _ref32.Comp,
+    pairs = _ref32.pairs,
     onDone = _ref32.onDone,
-    limit = _ref32.limit,
-    label = _ref32.label,
-    only = _ref32.only,
-    onRetryWrong = _ref32.onRetryWrong;
+    gate = _ref32.gate,
+    held = _ref32.held,
+    scored = _ref32.scored,
+    noun = _ref32.noun,
+    onHold = _ref32.onHold,
+    rest = _objectWithoutProperties(_ref32, _excluded);
+  var R = useRedo({
+    pairs: pairs,
+    gate: gate,
+    held: held,
+    scored: scored,
+    noun: noun,
+    onHold: onHold,
+    onDone: onDone
+  });
+  return /*#__PURE__*/React.createElement(GameRetryCtx.Provider, {
+    value: R.ctx
+  }, R.banner, /*#__PURE__*/React.createElement(Comp, _extends({
+    key: R.round,
+    pairs: pairs,
+    only: R.only,
+    onDone: R.done
+  }, rest)));
+}
+function ChoiceQuiz(_ref33) {
+  var pairs = _ref33.pairs,
+    title = _ref33.title,
+    onBack = _ref33.onBack,
+    onDone = _ref33.onDone,
+    limit = _ref33.limit,
+    label = _ref33.label,
+    only = _ref33.only;
   var _useState101 = useState(function () {
       return (only ? shuffleArr(pairs.filter(function (p) {
         return only.some(function (o) {
@@ -3668,9 +3768,7 @@ function ChoiceQuiz(_ref32) {
     score: score,
     total: qs.length,
     wrong: wrong,
-    onBack: onBack,
-    onRetryWrong: onRetryWrong,
-    retried: !!only
+    onBack: onBack
   });
   return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
     onClick: onBack,
@@ -3737,14 +3835,13 @@ function ChoiceQuiz(_ref32) {
     }, opt);
   })));
 }
-function SpellQuiz(_ref33) {
-  var pairs = _ref33.pairs,
-    title = _ref33.title,
-    onBack = _ref33.onBack,
-    onDone = _ref33.onDone,
-    label = _ref33.label,
-    only = _ref33.only,
-    onRetryWrong = _ref33.onRetryWrong;
+function SpellQuiz(_ref34) {
+  var pairs = _ref34.pairs,
+    title = _ref34.title,
+    onBack = _ref34.onBack,
+    onDone = _ref34.onDone,
+    label = _ref34.label,
+    only = _ref34.only;
   var _useState113 = useState(function () {
       return only ? shuffleArr(pairs.filter(function (p) {
         return only.some(function (o) {
@@ -3820,9 +3917,7 @@ function SpellQuiz(_ref33) {
     score: score,
     total: qs.length,
     wrong: wrong,
-    onBack: onBack,
-    onRetryWrong: onRetryWrong,
-    retried: !!only
+    onBack: onBack
   });
   return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
     onClick: onBack,
@@ -3906,15 +4001,18 @@ function SpellQuiz(_ref33) {
     disabled: checked === "ok"
   }, checked === "no" ? i + 1 >= qs.length ? "결과 보기" : "다음 ›" : "확인"));
 }
-function QuizResult(_ref34) {
-  var title = _ref34.title,
-    score = _ref34.score,
-    total = _ref34.total,
-    wrong = _ref34.wrong,
-    onBack = _ref34.onBack,
-    label = _ref34.label,
-    onRetryWrong = _ref34.onRetryWrong,
-    retried = _ref34.retried;
+function QuizResult(_ref35) {
+  var title = _ref35.title,
+    score = _ref35.score,
+    total = _ref35.total,
+    wrong = _ref35.wrong,
+    onBack = _ref35.onBack,
+    label = _ref35.label;
+  var R = React.useContext(GameRetryCtx);
+  useEffect(function () {
+    if (R.finish) R.finish(wrong || []);
+  }, []);
+  var redo = R.must && R.only;
   var pct = total ? Math.round(score * 100 / total) : 0;
   return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "card",
@@ -3936,13 +4034,20 @@ function QuizResult(_ref34) {
       color: "var(--good,#2E7D5B)",
       marginTop: 6
     }
-  }, label ? label + " 완료!" : "완료!"), /*#__PURE__*/React.createElement("div", {
+  }, R.state === "left" ? (label || "") + " — 조금만 더!" : label ? label + " 완료!" : "완료!"), /*#__PURE__*/React.createElement("div", {
     style: {
       fontSize: 12,
       color: "var(--navy-soft)",
       marginTop: 6
     }
-  }, title), isKin() ? /*#__PURE__*/React.createElement("div", {
+  }, title), redo ? /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 16,
+      fontWeight: 800,
+      color: "var(--navy)",
+      marginTop: 10
+    }
+  }, "\uD83D\uDD01 \uB2E4\uC2DC \uD480\uAE30 \xB7 \uC810\uC218\uB294 \uCC98\uC74C \uADF8\uB300\uB85C\uC608\uC694") : isKin() ? /*#__PURE__*/React.createElement("div", {
     style: {
       fontSize: 20,
       fontWeight: 800,
@@ -3968,7 +4073,7 @@ function QuizResult(_ref34) {
       margin: "14px 4px 8px",
       fontSize: 14
     }
-  }, isKin() ? "한 번 더 볼 단어" : "\uD2C0\uB9B0 \uB2E8\uC5B4 ".concat(wrong.length, "\uAC1C")), wrong.map(function (p, k) {
+  }, isKin() ? "\uD55C \uBC88 \uB354 \uBCFC ".concat(R.noun || "단어") : "\uD2C0\uB9B0 ".concat(R.noun || "단어", " ").concat(wrong.length, "\uAC1C")), wrong.map(function (p, k) {
     return /*#__PURE__*/React.createElement("div", {
       key: k,
       className: "card",
@@ -3984,40 +4089,18 @@ function QuizResult(_ref34) {
     }, p.word), /*#__PURE__*/React.createElement("span", {
       className: "muted"
     }, p.kor));
-  })), retried && !wrong.length && /*#__PURE__*/React.createElement("div", {
-    className: "card",
-    style: {
-      marginTop: 14,
-      textAlign: "center",
-      fontWeight: 800,
-      color: "var(--good,#2E7D5B)"
-    }
-  }, "\uD83C\uDFAF \uD2C0\uB838\uB358 \uB2E8\uC5B4\uB97C \uC774\uBC88\uC5D4 \uB2E4 \uB9DE\uD614\uC5B4\uC694!"), onRetryWrong && wrong.length > 0 && /*#__PURE__*/React.createElement("button", {
-    className: "btn full",
-    style: {
-      marginTop: 14,
-      background: "#D94A3D",
-      color: "#fff",
-      fontWeight: 800
-    },
-    onClick: function onClick() {
-      return onRetryWrong(wrong);
-    }
-  }, "\u274C \uD2C0\uB9B0 \uAC83\uB9CC \uB2E4\uC2DC \uD480\uAE30", isKin() ? "" : " (".concat(wrong.length, "\uAC1C)")), /*#__PURE__*/React.createElement("button", {
-    className: "btn full",
-    style: {
-      marginTop: 14
-    },
-    onClick: onBack
-  }, "\uBAA8\uB4DC \uC120\uD0DD\uC73C\uB85C"));
+  })), /*#__PURE__*/React.createElement(RedoFoot, {
+    wrong: wrong,
+    onBack: onBack
+  }));
 }
 
 // ---------- 권말 진급 시험 (온라인 자동채점 + 성적표) ----------
 
-function ExamPlay(_ref35) {
-  var assignment = _ref35.assignment,
-    student = _ref35.student,
-    onClose = _ref35.onClose;
+function ExamPlay(_ref36) {
+  var assignment = _ref36.assignment,
+    student = _ref36.student,
+    onClose = _ref36.onClose;
   // 목록 응답엔 시험 문제은행이 빠져 있으니(로그인 경량화), 응시할 때만 전체를 받아온다.
   var _useState127 = useState(assignment.items && assignment.items.length ? assignment : null),
     _useState128 = _slicedToArray(_useState127, 2),
@@ -4057,10 +4140,10 @@ function ExamPlay(_ref35) {
     onClose: onClose
   });
 }
-function ExamQuiz(_ref36) {
-  var assignment = _ref36.assignment,
-    student = _ref36.student,
-    onClose = _ref36.onClose;
+function ExamQuiz(_ref37) {
+  var assignment = _ref37.assignment,
+    student = _ref37.student,
+    onClose = _ref37.onClose;
   var a = assignment;
   var pool = (a.items || []).map(function (w, i) {
     return {
@@ -4225,7 +4308,7 @@ function ExamQuiz(_ref36) {
     pingActivity(student.id, "test", a.title);
   }, []);
   var finish = /*#__PURE__*/function () {
-    var _ref37 = _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee13(nc, bt) {
+    var _ref38 = _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee13(nc, bt) {
       var seconds, byTypeScore, rep;
       return _regeneratorRuntime().wrap(function _callee13$(_context16) {
         while (1) switch (_context16.prev = _context16.next) {
@@ -4268,7 +4351,7 @@ function ExamQuiz(_ref36) {
       }, _callee13, null, [[4, 13]]);
     }));
     return function finish(_x4, _x5) {
-      return _ref37.apply(this, arguments);
+      return _ref38.apply(this, arguments);
     };
   }();
   var advance = function advance(ok) {
@@ -4521,12 +4604,12 @@ function ExamQuiz(_ref36) {
     disabled: picked != null
   }, "\uD655\uC778"))));
 }
-function ExamReport(_ref38) {
-  var report = _ref38.report,
-    title = _ref38.title,
-    pass = _ref38.pass,
-    wrong = _ref38.wrong,
-    onClose = _ref38.onClose;
+function ExamReport(_ref39) {
+  var report = _ref39.report,
+    title = _ref39.title,
+    pass = _ref39.pass,
+    wrong = _ref39.wrong,
+    onClose = _ref39.onClose;
   var r = report;
   if (!r) return /*#__PURE__*/React.createElement("div", {
     className: "card"
@@ -4800,9 +4883,9 @@ function makeBattleMusic() {
 
 // 팀전 색(관리자 TEAM_UI 와 같은 차례: 빨강·파랑·초록·노랑)
 var BATTLE_TEAM_C = ["#D94A3D", "#2E6FB0", "#3E8E63", "#B8901C"];
-function BattleTeamBoard(_ref39) {
-  var teams = _ref39.teams,
-    mine = _ref39.mine;
+function BattleTeamBoard(_ref40) {
+  var teams = _ref40.teams,
+    mine = _ref40.mine;
   if (!teams || !teams.length) return null;
   return /*#__PURE__*/React.createElement("div", {
     style: {
@@ -4832,9 +4915,9 @@ function BattleTeamBoard(_ref39) {
     }
   }, "\uD300 \uC810\uC218 = \uD300\uC6D0 \uC810\uC218 \uD3C9\uADE0"));
 }
-function BattlePlayer(_ref40) {
-  var initialCode = _ref40.initialCode,
-    onExit = _ref40.onExit;
+function BattlePlayer(_ref41) {
+  var initialCode = _ref41.initialCode,
+    onExit = _ref41.onExit;
   var _useState151 = useState((initialCode || "").toUpperCase()),
     _useState152 = _slicedToArray(_useState151, 2),
     code = _useState152[0],
@@ -5452,9 +5535,9 @@ function BattlePlayer(_ref40) {
 
 // ---------- 학생 로그인 ----------
 // 선생님 화면은 이제 /admin.html 로 따로 나갔다. 여기서는 학생만 받는다.
-function Login(_ref41) {
-  var onStudent = _ref41.onStudent,
-    onBattle = _ref41.onBattle;
+function Login(_ref42) {
+  var onStudent = _ref42.onStudent,
+    onBattle = _ref42.onBattle;
   var _useState179 = useState(""),
     _useState180 = _slicedToArray(_useState179, 2),
     sid = _useState180[0],
@@ -5472,7 +5555,7 @@ function Login(_ref41) {
     busy = _useState186[0],
     setBusy = _useState186[1];
   var go = /*#__PURE__*/function () {
-    var _ref42 = _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee14() {
+    var _ref43 = _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee14() {
       var r;
       return _regeneratorRuntime().wrap(function _callee14$(_context17) {
         while (1) switch (_context17.prev = _context17.next) {
@@ -5504,7 +5587,7 @@ function Login(_ref41) {
       }, _callee14, null, [[2, 10]]);
     }));
     return function go() {
-      return _ref42.apply(this, arguments);
+      return _ref43.apply(this, arguments);
     };
   }();
   return /*#__PURE__*/React.createElement("div", {
@@ -5616,9 +5699,9 @@ function Login(_ref41) {
    배소이 아이디로 다른 아이가 집에서 트리톡 6개를 했다. 학생이 여기서 아이디를 직접 칠 수 있으면 친구 아이디로도 들어간다.
    그래서 학생 로그인 칸을 없애고, 포털이 넘겨 준 ?sid= 로만 들어온다. 실패하면 칸 대신 포털로 돌려보낸다.
    (예전 Login 화면은 남겨 두되 쓰지 않는다 — 선생님은 /admin.html 로 따로 들어간다.) */
-function PortalOnly(_ref43) {
-  var failed = _ref43.failed,
-    onBattle = _ref43.onBattle;
+function PortalOnly(_ref44) {
+  var failed = _ref44.failed,
+    onBattle = _ref44.onBattle;
   /* ★2026-12-03 원장 "입장권 지나면 바로 포털로": 예전에 열어 둔 트리톡 창을 다시 열면 입장권(15분)이 지나 있어
      '로그인이 안 됐어요'에서 학생이 버튼을 한 번 더 눌러야 했다(12/2~3 위지유·htt099·박민아). 입장권 문제일 때만
      잠깐 알려 주고 포털로 보낸다(replace — 뒤로 가기로 이 화면에 안 돌아오게). 연결 실패·로그인 실패는 그대로 둔다. */
