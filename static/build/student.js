@@ -118,12 +118,21 @@ function Recorder(_ref) {
                     });
                   case 8:
                     up = _context2.sent;
-                    _context2.next = 11;
+                    if (up.ok) {
+                      _context2.next = 13;
+                      break;
+                    }
+                    // 12/16 빈 녹음·저장 실패도 '· 완료'가 되던 것 — 저장된 것만 한 것으로
+                    setErr(up.status === 400 ? "녹음된 소리가 없어요. 다시 녹음해 주세요." : "녹음을 저장하지 못했어요. 다시 녹음해 주세요.");
+                    setBusy(false);
+                    return _context2.abrupt("return");
+                  case 13:
+                    _context2.next = 15;
                     return up.json();
-                  case 11:
+                  case 15:
                     upJson = _context2.sent;
                     if (!bgScore) {
-                      _context2.next = 17;
+                      _context2.next = 21;
                       break;
                     }
                     onSaved(index, round, {
@@ -145,7 +154,7 @@ function Recorder(_ref) {
                     } catch (e) {}
                     setBusy(false);
                     return _context2.abrupt("return");
-                  case 17:
+                  case 21:
                     score = null, recognized = null, detail = null, words = null, durationMs = null, assessError = null, assessDebug = null; // 채점이 몰려서(502) 실패하면 저장된 녹음으로 잠깐 쉬었다 다시 채점 요청(최대 3회).
                     // 순간 몰림은 이 사이 대부분 풀려 결국 점수가 나온다. 200 응답(점수 있음/무음·NoMatch 등
                     // '진짜 인식 실패')이면 재시도하지 않는다(헛대기 방지).
@@ -167,7 +176,7 @@ function Recorder(_ref) {
                           case 6:
                             as = _context.sent;
                             if (!as.ok) {
-                              _context.next = 22;
+                              _context.next = 26;
                               break;
                             }
                             _context.next = 10;
@@ -185,84 +194,102 @@ function Recorder(_ref) {
                             };
                             assessError = null;
                             assessDebug = null;
+                            /* ★12/16 원장 「정확하게 해야 완료」 — 아무 소리도 없거나 0.5초도 안 되는 녹음은 한 것으로 치지 않는다.
+                               말은 했는데 인식이 안 된 것(NoMatch)은 예전처럼 인정(마이크·발음 때문에 갇히지 않게). */
+                            if (!(score == null && d.audio && (d.audio.dBFS == null || (d.audio.durationMs || 0) < 500))) {
+                              _context.next = 22;
+                              break;
+                            }
+                            setErr(d.note || "소리가 안 들려요. 다시 녹음해 주세요.");
+                            setBusy(false);
+                            return _context.abrupt("return", {
+                              v: void 0
+                            });
+                          case 22:
                             if (score == null) {
                               assessError = d.note || "인식되지 않았어요. 다시 녹음해볼까요?";
                               assessDebug = [d.status ? "\uC0C1\uD0DC ".concat(d.status) : null, d.audio ? "\uAE38\uC774 ".concat((d.audio.durationMs / 1000).toFixed(1), "\uCD08") : null, d.audio && d.audio.dBFS != null ? "\uC74C\uB7C9 ".concat(d.audio.dBFS, "dB") : null, d.recognizedText ? "\uC815\uB82C\uB41C \uC778\uC2DD\uAC12 \"".concat(d.recognizedText, "\"") : null].filter(Boolean).join(" · ");
                             }
                             return _context.abrupt("return", 0);
-                          case 22:
-                            m = "\uBC1C\uC74C\uD3C9\uAC00 \uC624\uB958 (".concat(as.status, ")");
-                            _context.prev = 23;
-                            _context.next = 26;
-                            return as.json();
                           case 26:
+                            m = "\uBC1C\uC74C\uD3C9\uAC00 \uC624\uB958 (".concat(as.status, ")");
+                            _context.prev = 27;
+                            _context.next = 30;
+                            return as.json();
+                          case 30:
                             j = _context.sent;
                             if (j.detail) m = j.detail;
-                            _context.next = 32;
+                            _context.next = 36;
                             break;
-                          case 30:
-                            _context.prev = 30;
-                            _context.t0 = _context["catch"](23);
-                          case 32:
+                          case 34:
+                            _context.prev = 34;
+                            _context.t0 = _context["catch"](27);
+                          case 36:
                             assessError = m;
                             if (!(attempt < ASSESS_TRIES - 1)) {
-                              _context.next = 37;
+                              _context.next = 41;
                               break;
                             }
-                            _context.next = 36;
+                            _context.next = 40;
                             return new Promise(function (r) {
                               return setTimeout(r, 1500 * (attempt + 1));
                             });
-                          case 36:
+                          case 40:
                             return _context.abrupt("return", 1);
-                          case 37:
-                            _context.next = 46;
+                          case 41:
+                            _context.next = 50;
                             break;
-                          case 39:
-                            _context.prev = 39;
+                          case 43:
+                            _context.prev = 43;
                             _context.t1 = _context["catch"](0);
                             assessError = "발음평가 서버에 연결하지 못했어요.";
                             if (!(attempt < ASSESS_TRIES - 1)) {
-                              _context.next = 46;
+                              _context.next = 50;
                               break;
                             }
-                            _context.next = 45;
+                            _context.next = 49;
                             return new Promise(function (r) {
                               return setTimeout(r, 1500 * (attempt + 1));
                             });
-                          case 45:
+                          case 49:
                             return _context.abrupt("return", 1);
-                          case 46:
+                          case 50:
                           case "end":
                             return _context.stop();
                         }
-                      }, _loop, null, [[0, 39], [23, 30]]);
+                      }, _loop, null, [[0, 43], [27, 34]]);
                     });
                     attempt = 0;
-                  case 21:
+                  case 25:
                     if (!(attempt < ASSESS_TRIES)) {
-                      _context2.next = 31;
+                      _context2.next = 37;
                       break;
                     }
-                    return _context2.delegateYield(_loop(attempt), "t0", 23);
-                  case 23:
+                    return _context2.delegateYield(_loop(attempt), "t0", 27);
+                  case 27:
                     _ret = _context2.t0;
                     if (!(_ret === 0)) {
-                      _context2.next = 26;
+                      _context2.next = 30;
                       break;
                     }
-                    return _context2.abrupt("break", 31);
-                  case 26:
+                    return _context2.abrupt("break", 37);
+                  case 30:
                     if (!(_ret === 1)) {
-                      _context2.next = 28;
+                      _context2.next = 32;
                       break;
                     }
-                    return _context2.abrupt("continue", 28);
-                  case 28:
+                    return _context2.abrupt("continue", 34);
+                  case 32:
+                    if (!_ret) {
+                      _context2.next = 34;
+                      break;
+                    }
+                    return _context2.abrupt("return", _ret.v);
+                  case 34:
                     attempt++;
-                    _context2.next = 21;
+                    _context2.next = 25;
                     break;
-                  case 31:
+                  case 37:
                     onSaved(index, round, {
                       audio: upJson.url,
                       recognized: recognized,
@@ -273,19 +300,19 @@ function Recorder(_ref) {
                       assessError: assessError,
                       assessDebug: assessDebug
                     });
-                    _context2.next = 37;
+                    _context2.next = 43;
                     break;
-                  case 34:
-                    _context2.prev = 34;
+                  case 40:
+                    _context2.prev = 40;
                     _context2.t1 = _context2["catch"](3);
                     setErr("업로드에 실패했어요. 인터넷 연결을 확인해주세요.");
-                  case 37:
+                  case 43:
                     setBusy(false);
-                  case 38:
+                  case 44:
                   case "end":
                     return _context2.stop();
                 }
-              }, _callee, null, [[3, 34]]);
+              }, _callee, null, [[3, 40]]);
             }));
             setRec(true);
             _context3.next = 20;
@@ -1117,7 +1144,7 @@ function StudentView(_ref11) {
   };
   var submit = /*#__PURE__*/function () {
     var _ref15 = _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee9() {
-      var isWhole, parts, _loop3, r;
+      var isWhole, parts, _loop3, r, saved;
       return _regeneratorRuntime().wrap(function _callee9$(_context12) {
         while (1) switch (_context12.prev = _context12.next) {
           case 0:
@@ -1154,15 +1181,16 @@ function StudentView(_ref11) {
             _context12.next = 4;
             break;
           case 9:
-            if (!(parts.length && !confirm("\uC544\uC9C1 \uB179\uC74C\uD558\uC9C0 \uC54A\uC740 ".concat(isWhole ? "회차" : "항목", "\uAC00 \uC788\uC5B4\uC694 (").concat(parts.join(", "), ").\n\n\u26A0\uFE0F \uB05D\uAE4C\uC9C0 \uB2E4 \uB179\uC74C\uD574\uC57C ").concat(open.type === "sentence" ? "문장익힘" : "단어익힘", " \uAC8C\uC784\uC774 \uC5F4\uB824\uC694.\n\uADF8\uB798\uB3C4 \uC9C0\uAE08 \uC81C\uCD9C\uD560\uAE4C\uC694?")))) {
-              _context12.next = 11;
+            if (!(parts.length && (open.items || []).length <= 100)) {
+              _context12.next = 12;
               break;
             }
+            alert("\uC544\uC9C1 \uB2E4 \uC548 \uD588\uC5B4\uC694!\n\n\uB0A8\uC740 \uB179\uC74C: ".concat(parts.join(", "), "\n\n\uB05D\uAE4C\uC9C0 \uB2E4 \uB179\uC74C\uD574\uC57C \uC81C\uCD9C\uD560 \uC218 \uC788\uC5B4\uC694. \uC9C0\uAE08\uAE4C\uC9C0 \uD55C \uAC83\uC740 \uC800\uC7A5\uB3FC \uC788\uC73C\uB2C8 \uB098\uC911\uC5D0 \uC774\uC5B4\uC11C \uD574\uB3C4 \uB3FC\uC694."));
             return _context12.abrupt("return");
-          case 11:
+          case 12:
             setMsg("제출 중...");
-            _context12.prev = 12;
-            _context12.next = 15;
+            _context12.prev = 13;
+            _context12.next = 16;
             return apiPost("/submission/".concat(open.id, "/").concat(student.id), isWhole ? {
               whole: sub.whole,
               status: "submitted",
@@ -1172,23 +1200,31 @@ function StudentView(_ref11) {
               status: "submitted",
               submittedAt: nowStr()
             });
-          case 15:
+          case 16:
+            saved = _context12.sent;
+            if (!(saved && saved.notFull)) {
+              _context12.next = 20;
+              break;
+            }
+            setMsg("아직 다 안 했어요. 남은 녹음을 마저 해 주세요.");
+            return _context12.abrupt("return");
+          case 20:
             setStatusMap(function (m) {
               return _objectSpread(_objectSpread({}, m), {}, _defineProperty({}, open.id, "submitted"));
             });
             setMsg("");
             setDone(true);
-            _context12.next = 23;
+            _context12.next = 28;
             break;
-          case 20:
-            _context12.prev = 20;
-            _context12.t1 = _context12["catch"](12);
+          case 25:
+            _context12.prev = 25;
+            _context12.t1 = _context12["catch"](13);
             setMsg("제출 실패: " + _context12.t1.message);
-          case 23:
+          case 28:
           case "end":
             return _context12.stop();
         }
-      }, _callee9, null, [[12, 20]]);
+      }, _callee9, null, [[13, 25]]);
     }));
     return function submit() {
       return _ref15.apply(this, arguments);
@@ -2514,23 +2550,33 @@ function SentenceStudy(_ref20) {
             return apiPost("/vocab/".concat(cur.id, "/").concat(student.id), body);
           case 3:
             r = _context14.sent;
+            if (!(r && r.notDone)) {
+              _context14.next = 8;
+              break;
+            }
+            setSavedMsg("한 문제도 못 맞혔어요 — 다시 해 봐요!");
+            setTimeout(function () {
+              return setSavedMsg("");
+            }, 3000);
+            return _context14.abrupt("return");
+          case 8:
             setRec(r);
             setSavedMsg("저장됐어요 ✓");
             setTimeout(function () {
               return setSavedMsg("");
             }, 1600);
-            _context14.next = 13;
+            _context14.next = 17;
             break;
-          case 9:
-            _context14.prev = 9;
+          case 13:
+            _context14.prev = 13;
             _context14.t0 = _context14["catch"](0);
             if (/녹음을 먼저/.test(_context14.t0.message || "")) alert(_context14.t0.message);
             reload();
-          case 13:
+          case 17:
           case "end":
             return _context14.stop();
         }
-      }, _callee11, null, [[0, 9]]);
+      }, _callee11, null, [[0, 13]]);
     }));
     return function persist(_x2) {
       return _ref21.apply(this, arguments);
@@ -3064,24 +3110,34 @@ function VocabSetStudy(_ref26) {
             return apiPost("/vocab/".concat(cur.id, "/").concat(student.id), body);
           case 4:
             r = _context15.sent;
+            if (!(r && r.notDone)) {
+              _context15.next = 9;
+              break;
+            }
+            setSavedMsg("한 문제도 못 맞혔어요 — 다시 해 봐요!");
+            setTimeout(function () {
+              return setSavedMsg("");
+            }, 3000);
+            return _context15.abrupt("return");
+          case 9:
             setRec(r);
             setSavedMsg("저장됐어요 ✓");
             setTimeout(function () {
               return setSavedMsg("");
             }, 1800);
             if (r.complete && !wasComplete) setDoneMsg(true);
-            _context15.next = 15;
+            _context15.next = 19;
             break;
-          case 11:
-            _context15.prev = 11;
+          case 15:
+            _context15.prev = 15;
             _context15.t0 = _context15["catch"](1);
             if (/녹음을 먼저/.test(_context15.t0.message || "")) alert(_context15.t0.message);
             reloadProgress();
-          case 15:
+          case 19:
           case "end":
             return _context15.stop();
         }
-      }, _callee12, null, [[1, 11]]);
+      }, _callee12, null, [[1, 15]]);
     }));
     return function persist(_x3) {
       return _ref27.apply(this, arguments);

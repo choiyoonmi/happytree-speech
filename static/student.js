@@ -48,6 +48,10 @@ function Recorder({ index, text, meaning, take, round, onSaved, voice, audioUrl,
           const fd = new FormData();
           fd.append("audio", blob, "take.webm");
           const up = await fetch("/api/audio", { method: "POST", body: fd });
+          if (!up.ok) {   // 12/16 빈 녹음·저장 실패도 '· 완료'가 되던 것 — 저장된 것만 한 것으로
+            setErr(up.status === 400 ? "녹음된 소리가 없어요. 다시 녹음해 주세요." : "녹음을 저장하지 못했어요. 다시 녹음해 주세요.");
+            setBusy(false); return;
+          }
           const upJson = await up.json();
 
           // 백그라운드 채점(통문장처럼 오래 걸리는 것): 녹음은 '채점 중'으로 즉시 저장하고
@@ -90,6 +94,12 @@ function Recorder({ index, text, meaning, take, round, onSaved, voice, audioUrl,
                   completeness: d.completenessScore != null ? Math.round(d.completenessScore) : null,
                 };
                 assessError = null; assessDebug = null;
+                /* ★12/16 원장 「정확하게 해야 완료」 — 아무 소리도 없거나 0.5초도 안 되는 녹음은 한 것으로 치지 않는다.
+                   말은 했는데 인식이 안 된 것(NoMatch)은 예전처럼 인정(마이크·발음 때문에 갇히지 않게). */
+                if (score == null && d.audio && (d.audio.dBFS == null || (d.audio.durationMs || 0) < 500)) {
+                  setErr(d.note || "소리가 안 들려요. 다시 녹음해 주세요.");
+                  setBusy(false); return;
+                }
                 if (score == null) {
                   assessError = d.note || "인식되지 않았어요. 다시 녹음해볼까요?";
                   assessDebug = [
@@ -440,13 +450,18 @@ function StudentView({ student, onLogout }) {
       if (isWhole) { if (!(sub.whole||[])[r]) parts.push(`${r+1}회차`); }
       else { const miss = sub.items.filter(it => !it[r]).length; if (miss) parts.push(`${r+1}회차 ${miss}개`); }
     }
-    if (parts.length && !confirm(`아직 녹음하지 않은 ${isWhole ? "회차" : "항목"}가 있어요 (${parts.join(", ")}).\n\n⚠️ 끝까지 다 녹음해야 ${open.type === "sentence" ? "문장익힘" : "단어익힘"} 게임이 열려요.\n그래도 지금 제출할까요?`)) return;
+    /* ★12/16 원장 「정확하게 학습을 해야 완료」 — 덜 했으면 제출이 안 된다(예전엔 '그래도 제출'로 0개 녹음도 제출완료가 됐다). 한 것은 이미 저장돼 있다. */
+    if (parts.length && (open.items || []).length <= 100) {
+      alert(`아직 다 안 했어요!\n\n남은 녹음: ${parts.join(", ")}\n\n끝까지 다 녹음해야 제출할 수 있어요. 지금까지 한 것은 저장돼 있으니 나중에 이어서 해도 돼요.`);
+      return;
+    }
     setMsg("제출 중...");
     try {
-      await apiPost(`/submission/${open.id}/${student.id}`,
+      const saved = await apiPost(`/submission/${open.id}/${student.id}`,
         isWhole
           ? { whole: sub.whole, status: "submitted", submittedAt: nowStr() }
           : { items: sub.items, status: "submitted", submittedAt: nowStr() });
+      if (saved && saved.notFull) { setMsg("아직 다 안 했어요. 남은 녹음을 마저 해 주세요."); return; }
       setStatusMap(m => ({ ...m, [open.id]: "submitted" }));
       setMsg("");
       setDone(true);
@@ -1014,7 +1029,7 @@ function SentenceStudy({ assignment, student, voice, onClose }) {
   const sgame = (stage, onDone) => <GameStage stage={stage} pairs={gpairs} title={cur.title} voice={voice} uid={student.id} aid={cur.id}
     limit={studyCount(gpairs.length)} onBack={back} onDone={onDone} onClassic={()=>setClassic(true)} />;
   const persist = async (body) => {
-    try { const r = await apiPost(`/vocab/${cur.id}/${student.id}`, body); setRec(r); setSavedMsg("저장됐어요 ✓"); setTimeout(()=>setSavedMsg(""), 1600); }
+    try { const r = await apiPost(`/vocab/${cur.id}/${student.id}`, body); if (r && r.notDone) { setSavedMsg("한 문제도 못 맞혔어요 — 다시 해 봐요!"); setTimeout(()=>setSavedMsg(""), 3000); return; } setRec(r); setSavedMsg("저장됐어요 ✓"); setTimeout(()=>setSavedMsg(""), 1600); }
     catch (e) { if (/녹음을 먼저/.test(e.message || "")) alert(e.message); reload(); }
   };
   const saveMeaning = () => persist({ mode:"smeaning" });
@@ -1195,6 +1210,7 @@ function VocabSetStudy({ assignment, student, voice, onClose }) {
     const wasComplete = !!(rec && rec.complete);
     try {
       const r = await apiPost(`/vocab/${cur.id}/${student.id}`, body);
+      if (r && r.notDone) { setSavedMsg("한 문제도 못 맞혔어요 — 다시 해 봐요!"); setTimeout(()=>setSavedMsg(""), 3000); return; }
       setRec(r);
       setSavedMsg("저장됐어요 ✓"); setTimeout(()=>setSavedMsg(""), 1800);
       if (r.complete && !wasComplete) setDoneMsg(true);

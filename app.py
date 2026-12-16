@@ -3689,6 +3689,55 @@ def _rec_full(a, sub):
     return True
 
 
+def _needs_full(a) -> bool:
+    """끝까지 다 녹음해야 제출로 치는 과제인가 — 단어·문장 녹음.
+    낱말이 100개가 넘는 과제(단어장을 통째로 잘못 올린 것)는 다 할 수가 없어 예외."""
+    return bool(a) and a.get("type", "word") in ("word", "sentence") and len(a.get("items") or []) <= 100
+
+
+PARTIAL_FIX_FROM = "2026-12-01"
+
+
+def _reopen_partial_once():
+    """★12/16 원장 「안 했는데 완료된 것 전부 찾아 바르게」 — 덜 하고 '제출완료'가 된 과제(마감 12/1~)를 한 번만 미제출로 되돌린다.
+    녹음·점수는 그대로 두고 상태만 바꾼다. 되돌린 목록(원래 제출시각 포함)은 reopen_partial_20261216.json 에 남는다."""
+    flag = DATA_DIR / "reopen_partial_20261216.json"
+    if flag.exists():
+        return
+    db = load_db_ro()
+    am = {a.get("id"): a for a in db.get("assignments", [])}
+    out = []
+    for sid in all_student_ids():
+        with _sub_lock(sid):
+            subs = load_student_subs(sid)
+            ch = False
+            for aid, sub in subs.items():
+                a = am.get(aid)
+                if not isinstance(sub, dict) or sub.get("status") != "submitted" or not _needs_full(a):
+                    continue
+                if str(a.get("dueDate") or "") < PARTIAL_FIX_FROM or _rec_full(a, sub):
+                    continue
+                was = {"submittedAt": sub.pop("submittedAt", None), "completedAt": sub.pop("completedAt", None)}
+                out.append({"sid": sid, "aid": aid, "title": a.get("title"), "due": a.get("dueDate"), **was})
+                sub["status"] = "none"
+                sub["reopened"] = {"at": _now_kr(), **was}
+                ch = True
+            if ch:
+                save_student_subs(sid, subs)
+    flag.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
+    print(f"[reopen] 덜 하고 제출된 과제 {len(out)}건을 미제출로 되돌림")
+
+
+@app.on_event("startup")
+def _reopen_partial_start():
+    def run():
+        try:
+            _reopen_partial_once()
+        except Exception as e:
+            print("[reopen] 실패:", str(e)[:200])
+    threading.Thread(target=run, daemon=True).start()
+
+
 # ---------- submissions ----------
 @app.get("/api/submissions/{assignment_id}")
 def submissions_for_assignment(assignment_id: str):
@@ -4360,6 +4409,13 @@ def save_submission(assignment_id: str, student_id: str, payload: dict = Body(..
         existing = subs.get(assignment_id, {})
         prev_status = existing.get("status")
         existing.update(payload)
+        # ★12/16 원장 「정확하게 학습을 해야 완료」 — 모든 항목·모든 회차를 녹음해야 '제출'이 된다.
+        #   녹음 0개로도 '그래도 제출'을 눌러 제출완료가 되던 것(12월에만 7건). 녹음 자체는 그대로 저장한다.
+        not_full = (payload.get("status") == "submitted" and prev_status not in ("submitted", "reviewed")
+                    and _needs_full(assignment) and not _rec_full(assignment, existing))
+        if not_full:
+            existing["status"] = prev_status or "none"
+            existing.pop("submittedAt", None)
         if not existing.get("startedAt"):
             existing["startedAt"] = now
         # 회차 진행 계산 (전체 한 번에 모드면 whole 배열 기준)
@@ -4393,6 +4449,9 @@ def save_submission(assignment_id: str, student_id: str, payload: dict = Body(..
             _maybe_open_exam(student_id, assignment)
         except Exception as e:
             print("[exam] 진급시험 자동 열기 실패(녹음 저장은 됨):", e)
+
+    if not_full:
+        return {**existing, "notFull": True}
 
     # 이번 저장으로 '제출됨' 상태가 새로 된 경우에만 알림 (중간 저장·재저장 시엔 안 보냄)
     if payload.get("status") == "submitted" and prev_status != "submitted":
@@ -5772,6 +5831,9 @@ def save_vocab_result(assignment_id: str, student_id: str, payload: dict = Body(
             raise HTTPException(400, "문항 수가 없어요.")
         correct = min(correct, total)
         score = round(correct * 100 / total)
+        # ★12/16 게임을 켜 두기만 해도 시간이 다 돼 0점으로 '단계 완료'가 되던 것 — 하나도 못 맞히면 한 것으로 안 친다
+        if correct == 0 and total >= 3:
+            return {**(load_vocab(student_id).get(assignment_id) or {}), "notDone": True}
     now = _now_kr()
     _early = next((x for x in load_db_ro().get("assignments", []) if x.get("id") == assignment_id), None)
     if _too_early(_early):
