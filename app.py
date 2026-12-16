@@ -1906,8 +1906,16 @@ def get_one_assignment(assignment_id: str, request: Request):
     return a
 
 
+def _check_targets(ids, classes, published=True):
+    """★받는 사람이 비면 '전체'(전교생)가 된다. 반을 골랐는데 학생이 하나도 없으면 저장하지 않는다
+    (2026-12-16 초6 B반 문장 과제가 초1~초6 화면에 뜬 일). 진짜 전체는 반·학생이 둘 다 비어 있을 때만."""
+    if published and classes and not ids:
+        raise HTTPException(400, "고른 반에 학생이 없어요. 이대로 저장하면 전체 학생에게 나가서 멈췄어요. 반이나 학생을 다시 골라주세요.")
+
+
 @app.post("/api/assignments", dependencies=ADMIN_ONLY)
 def add_assignment(request: Request, payload: dict = Body(...)):
+    _check_targets(payload.get("assignedIds"), payload.get("assignedClasses"), bool(payload.get("published", True)))
     with _lock:
         db = load_db()
         a = {
@@ -2034,6 +2042,8 @@ def add_assignments_bulk(request: Request, payload: dict = Body(...)):
     items = payload.get("assignments") or []
     if not items:
         raise HTTPException(400, "등록할 과제가 없어요.")
+    for p in items:          # 하나라도 걸리면 아무것도 안 넣는다(반쪽만 들어가지 않게)
+        _check_targets(p.get("assignedIds"), p.get("assignedClasses"), bool(p.get("published", True)))
     created = []
     with _lock:
         db = load_db()
@@ -2265,8 +2275,8 @@ def clean_student_books(sid: str, request: Request, payload: dict = Body(...)):
                     gone.add(a["id"]); remaining.append(a)    # 학생이 이 사람뿐이면 삭제
             else:
                 new_ids = [x for x in ids if x != sid]
-                if not new_ids and not classes:
-                    gone.add(a["id"]); remaining.append(a)    # 이 학생 전용 → 과제 삭제
+                if not new_ids:          # ★반 과제라도 마지막 학생이면 — 비워 두면 '전체'가 돼 전교생에게 뜬다
+                    gone.add(a["id"]); remaining.append(a)    # 이 학생 전용 → 과제 삭제(기록 있으면 숨김)
                 else:
                     a["assignedIds"] = new_ids
                     unassigned += 1
@@ -2287,12 +2297,14 @@ def _fork_for(db, sid, a, all_ids):
     원래 과제에서는 이 학생만 빠진다(다른 학생·보관함 원본은 그대로)."""
     import copy as _copy
     ids = [str(x) for x in (a.get("assignedIds") or [])]
-    if ids == [sid]:
+    rest = [x for x in (ids if ids else all_ids) if x != sid]
+    if not rest:            # 이 학생뿐이면 떼어 낼 것이 없다(비워 두면 '전체'가 된다)
+        a["assignedIds"] = [sid]
         return a
     b = _copy.deepcopy(a)
     b.update({"id": "a" + uuid.uuid4().hex[:10], "assignedIds": [sid], "assignedClasses": [],
               "published": True, "personalOf": sid})
-    a["assignedIds"] = [x for x in (ids if ids else all_ids) if x != sid]
+    a["assignedIds"] = rest
     a["assignedClasses"] = []      # 반 배정으로 다시 저장하면 이 학생이 도로 들어가므로
     db["assignments"].insert(0, b)
     return b
@@ -3111,6 +3123,10 @@ _PATCH_ALLOWED = {"title", "dueDate", "rounds", "type", "book", "assignedIds", "
 
 
 def _apply_patch(a, payload):
+    if any(k in payload for k in ("assignedIds", "assignedClasses", "published")):     # 고치기 전에 먼저 본다
+        _check_targets(payload.get("assignedIds", a.get("assignedIds")),
+                       payload.get("assignedClasses", a.get("assignedClasses")),
+                       bool(payload.get("published", a.get("published", True))))
     for k, v in payload.items():
         if k not in _PATCH_ALLOWED:
             continue

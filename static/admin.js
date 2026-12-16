@@ -2559,12 +2559,12 @@ function BookDetail({ book, group, list, reload, onBack, students, all }) {
       if (parsed.length) { body.items = parsed.map(p => p.text); body.meanings = parsed.map(p => p.meaning || ""); }
     }
     try {
-      await fetch("/api/assignments/" + id, {
+      await api("/assignments/" + id, {      // ★api() 로 — 전엔 서버가 거절해도 저장된 것처럼 닫혔다
         method:"PATCH", headers:{"Content-Type":"application/json"},
         body: JSON.stringify(body)
       });
       await reload(); setEditing(null);
-    } catch (e) { setErr(e.message); }
+    } catch (e) { setErr(e.message); alert(e.message); }
     setBusy(false);
   };
 
